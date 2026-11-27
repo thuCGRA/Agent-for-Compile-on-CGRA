@@ -146,8 +146,8 @@ def build(arch, ii, xdim=None, ydim=None):
     # also lands.  The mapper itself routes a same-PE operand through TREG
     # (encoding RES_I = "101", conditional on tregwen) and never relies on
     # ALU_I; we do the same and let CYCLE_BUDGET force d >= 1 for same-PE edges.
-    # for op in OPERANDS:
-    #     intra.append((fu + ".DP0_T", fu + ".DP0_" + op, 0))
+    for op in OPERANDS:
+        intra.append((fu + ".DP0_T", fu + ".DP0_" + op, 0))
 
     nodes = set()
     arcs = {}

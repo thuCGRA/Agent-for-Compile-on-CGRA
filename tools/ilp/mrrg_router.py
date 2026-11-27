@@ -189,7 +189,7 @@ def _arcs_within(arcs, lo_x, hi_x, lo_y, hi_y):
 
 
 def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
-          objective="hops"):
+          objective="hops", max_wrap=2):
     if cp_model is None:
         raise RouterError("ortools is not installed")
     nodes_raw = parse_dfg(dfg)
@@ -215,7 +215,78 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
         sub = _arcs_within(all_arcs, lo_x, hi_x, lo_y, hi_y)
         edge_arcs.append(sub)
 
+    # OCCUPIED_PE: a value that crosses a PE in transit shares that PE's
+    # crossbar with the op resident there.  The mapper's own routes never do
+    # this: they park a value in the producer's TREG for the whole latency and
+    # then hop straight to the consumer (docs/11, edge 4->5 spends 10 register
+    # steps on a 2-step budget).  Transiting a busy PE is legal in the ADL but
+    # makes the simulator see the operand arrive on a direction the resident op
+    # needed, so it is filtered out here.  MRRG_AVOID_OCCUPIED=0 disables it for
+    # diagnosis.
+    avoid_occupied = int(os.environ.get("MRRG_AVOID_OCCUPIED", "1"))
+    occupied = set()
+    if avoid_occupied:
+        for _nid, _p in pins.items():
+            if _p[2] is not None and _p[2] >= 0:
+                occupied.add((_p[0], _p[1], _p[2]))
+    if occupied:
+        for _ei, _sp in enumerate(specs):
+            _sx, _sy, _st = _sp["src_port"]
+            _dx, _dy, _dt = _sp["dst_port"]
+            _ends = {(_sx, _sy, _st), (_dx, _dy, _dt)}
+            _keep = {}
+            for (_u, _v) in edge_arcs[_ei]:
+                _pe = (_v[0], _v[1], _v[2])
+                if _pe in occupied and _pe not in _ends:
+                    continue
+                _keep[(_u, _v)] = edge_arcs[_ei][(_u, _v)]
+            edge_arcs[_ei] = _keep
+
     # flow variables
+    # RESERVE_OP_OUTPUT: the op placed at (x, y, t) drives its own result onto
+    # FU0.DP0_T at cycle (t + lat) % ii and fans it out through that PE's output
+    # ports.  A route that transits the same (PE, cycle, out-port) slot silently
+    # overwrites the op's own forwarding code -- the emitter keeps one code per
+    # slot -- so every value leaving that PE in that cycle is corrupted.  The
+    # MRRG already gives each (x, y, t, port) capacity 1; what was missing is
+    # that the resident ops' output slots must be marked as taken.
+    reserved = set()
+    _mem_pes = mem_pe_set(arch)
+    for n in nodes_raw.values():
+        if n.idx not in pins:
+            continue
+        px, py, pt = pins[n.idx]
+        if pt is None or pt < 0:
+            continue
+        lat = lat_of(arch, n.op, (px, py) in _mem_pes)
+        ot = (pt + lat) % ii
+        reserved.add((px, py, ot, "FU0.DP0_T"))
+    # OUTPUT_PORT_RESERVE: at a PE's output cycle only one value can leave through
+    # each *_O port -- the resident op's result or a value in transit.  A route
+    # that passes combinationally through a busy PE (X_XBARI -> <DIR>_O) silently
+    # steals the resident op's forwarding code for that direction, and every
+    # consumer of that op then reads a stale value.  Reserving the four output
+    # ports at every placed node's output cycle for that node's own edges only is
+    # what makes the port graph agree with the emitter, which stores exactly one
+    # forwarding code per (PE, cycle, direction).
+    _owner_out = {}
+    for n in nodes_raw.values():
+        if n.idx not in pins:
+            continue
+        px, py, pt = pins[n.idx]
+        if pt is None or pt < 0:
+            continue
+        lat = lat_of(arch, n.op, (px, py) in _mem_pes)
+        ot = (pt + lat) % ii
+        for _d in ("NORTH", "EAST", "WEST", "SOUTH"):
+            _owner_out[(px, py, ot, _d + "_O")] = n.idx
+    for ei, sp in enumerate(specs):
+        for (u, v) in list(edge_arcs[ei]):
+            if edge_arcs[ei][(u, v)]:
+                continue
+            _o = _owner_out.get(v)
+            if _o is not None and _o != sp["src"]:
+                del edge_arcs[ei][(u, v)]
     flow = []
     for ei, sp in enumerate(specs):
         f = {}
@@ -267,28 +338,41 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
             else:
                 model.Add(expr == 0)
         # CYCLE_BUDGET: a bypass arc costs 0 cycles and a register arc costs 1,
-        # so the path from cycle st to cycle dt must use exactly (dt - st) mod ii
-        # register arcs.  Without this the model may wrap around the II boundary
-        # and burn ii extra registers per wrap -- fir got 56 instead of the
-        # mapper's 20 that way -- and the extra freedom is what made the search
-        # time out.  regs <= ii - 1 makes the congruence a single value.
+        # so the path from cycle st to cycle dt must spend a number of register
+        # steps congruent to (dt - st) modulo ii.  The minimum is (dt - st) % ii,
+        # and a path may also spend that plus any whole number of II wraps --
+        # which is exactly what the mapper does when it parks a value in one PE's
+        # TREG across a full iteration (docs/11: edge 4->5 spends 10 register
+        # steps on a 2-step budget, i.e. two wraps).  Without the wrap variable
+        # the model was forced onto a short crossbar route that happens to be the
+        # same modulo II but collides with resident ops.
         regs_here = [flow[ei][(u, v)] for (u, v) in edge_arcs[ei]
                      if edge_arcs[ei][(u, v)]]
         need = (dt - st) % ii
         if regs_here:
-            model.Add(sum(regs_here) == need)
+            if max_wrap > 0:
+                wv = model.NewIntVar(0, max_wrap, "w_%d" % ei)
+                model.Add(sum(regs_here) == need + wv * ii)
+            else:
+                model.Add(sum(regs_here) == need)
         elif need != 0:
             raise RouterError(
                 "edge %d -> %d needs %d register step(s) but no register arc is "
                 "available inside the window" % (sp["src"], sp["dst"], need))
 
-    # objective: shortest path per edge.  Register counts are already fixed by
-    # CYCLE_BUDGET, so what is left to choose is how far each value travels and
-    # which ports it occupies -- a plain arc count is the right cost, and it also
-    # removes zero-cost circulations (the ALU_I feedback arc closes a 0-cost
-    # cycle that flow could otherwise ride for free, blocking capacity).
+    # objective: keep a value inside one PE's register file rather than drag it
+    # across the mesh.  Both are legal modulo II, but every bypass hop occupies
+    # the crossbar of the PE it crosses, and those PEs are busy with their own
+    # resident ops -- the simulator then sees an operand arrive on a direction the
+    # resident op needed.  Measured on array_add: the two edges that broke the
+    # result (4->5 and 20->19) were re-routed through occupied PEs purely because
+    # a plain arc count is lower (11 steps vs 19), and the five edges the mapper
+    # refused outright were the same shape.
+    bypass_cost = int(os.environ.get("MRRG_BYPASS_COST", "1000"))
+    bypass_f = [flow[ei][(u, v)] for ei in range(len(specs))
+                for (u, v) in edge_arcs[ei] if not edge_arcs[ei][(u, v)]]
     all_f = [v for fl in flow for v in fl.values()]
-    model.Minimize(sum(all_f))
+    model.Minimize(bypass_cost * sum(bypass_f) + sum(all_f))
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = float(time_limit)
@@ -347,11 +431,14 @@ def main(argv=None):
     ap.add_argument("--ii", type=int, required=True)
     ap.add_argument("--slack", type=int, default=1)
     ap.add_argument("--time-limit", type=float, default=60.0)
+    ap.add_argument("--max-wrap", type=int, default=2,
+                    help="how many whole II periods a value may wait in registers")
     ap.add_argument("-o", "--out", default="")
     args = ap.parse_args(argv)
 
     pins = load_pins(args.pins)
     res = solve(args.dfg, args.arch, pins, args.ii, slack=args.slack,
+                max_wrap=args.max_wrap,
                 time_limit=args.time_limit)
     print("MRRG router: %s edges=%d wall=%ss" % (res["status"], res["edges"], res["wall"]))
     if res["routes"]:
