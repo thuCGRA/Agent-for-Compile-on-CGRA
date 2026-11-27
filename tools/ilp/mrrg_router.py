@@ -223,7 +223,7 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
     # makes the simulator see the operand arrive on a direction the resident op
     # needed, so it is filtered out here.  MRRG_AVOID_OCCUPIED=0 disables it for
     # diagnosis.
-    avoid_occupied = int(os.environ.get("MRRG_AVOID_OCCUPIED", "1"))
+    avoid_occupied = int(os.environ.get("MRRG_AVOID_OCCUPIED", "0"))
     occupied = set()
     if avoid_occupied:
         for _nid, _p in pins.items():
@@ -287,6 +287,38 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
             _o = _owner_out.get(v)
             if _o is not None and _o != sp["src"]:
                 del edge_arcs[ei][(u, v)]
+    _xbar_owner = {}
+    for n in nodes_raw.values():
+        if n.idx not in pins:
+            continue
+        px, py, pt = pins[n.idx]
+        if pt is None or pt < 0:
+            continue
+        for _d in ("NORTH", "EAST", "WEST", "SOUTH"):
+            _xbar_owner[(px, py, pt, _d + "_XBARI")] = n.idx
+    xbar_pen = []
+    # MRRG_XBAR_FILE: two-pass mode.  Pass 1 solves with a soft penalty only and
+    # records, for every placed node, the crossbar direction its own incoming
+    # operand actually used (see tools/ilp/xbar_dirs.py).  Pass 2 reads that file
+    # and forbids any *other* value from entering that specific crossbar.  This is
+    # the precise form of "the resident op owns its operand channel": reserving
+    # all four directions unconditionally is too strong (the mapper does let a
+    # value transit an unused crossbar), reserving exactly the used one is not.
+    _xbar_file = os.environ.get("MRRG_XBAR_FILE", "")
+    if _xbar_file and os.path.exists(_xbar_file):
+        for ln in open(_xbar_file):
+            f = ln.split()
+            if len(f) < 5 or f[0].startswith("#"):
+                continue
+            _xbar_owner[(int(f[0]), int(f[1]), int(f[2]), f[3] + "_XBARI")] = int(f[4])
+    if _xbar_file and os.path.exists(_xbar_file):
+        for ei, sp in enumerate(specs):
+            for (u, v) in list(edge_arcs[ei]):
+                if edge_arcs[ei][(u, v)]:
+                    continue
+                _o = _xbar_owner.get(v)
+                if _o is not None and _o != sp["dst"]:
+                    del edge_arcs[ei][(u, v)]
     flow = []
     for ei, sp in enumerate(specs):
         f = {}
@@ -294,6 +326,12 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
             f[(u, v)] = model.NewBoolVar("f_%d_%d_%d_%d_%d_%d" % (
                 ei, u[0], u[1], u[2], hash(u[3]) % 1000, hash(v[3]) % 1000))
         flow.append(f)
+
+    for ei, sp in enumerate(specs):
+        for (u, v) in edge_arcs[ei]:
+            _o = _xbar_owner.get(v)
+            if _o is not None and _o != sp["dst"]:
+                xbar_pen.append(flow[ei][(u, v)])
 
     # y[producer][node]: is this producer readable at that port/cycle
     producer_of = [sp["src"] for sp in specs]
@@ -371,8 +409,20 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
     bypass_cost = int(os.environ.get("MRRG_BYPASS_COST", "1000"))
     bypass_f = [flow[ei][(u, v)] for ei in range(len(specs))
                 for (u, v) in edge_arcs[ei] if not edge_arcs[ei][(u, v)]]
+    # REG_COST: the cycle budget pins how many register arcs an edge *must* use
+    # modulo II, not which wrap count it should pick.  Left free, the router
+    # inflates the total (17 steps where the mapper needs 13), and every extra
+    # whole II spent in registers costs one iteration of pipeline priming -- on
+    # array_add that shows up as the very last stored element being one
+    # accumulation short (C[19] = 95 instead of 100).  A small per-register cost
+    # makes "use the smallest admissible wrap count" the tie-break.
+    reg_f = [flow[ei][(u, v)] for ei in range(len(specs))
+             for (u, v) in edge_arcs[ei] if edge_arcs[ei][(u, v)]]
     all_f = [v for fl in flow for v in fl.values()]
-    model.Minimize(bypass_cost * sum(bypass_f) + sum(all_f))
+    xbar_cost = int(os.environ.get("MRRG_XBAR_PENALTY", "1000000"))
+    reg_cost = int(os.environ.get("MRRG_REG_COST", "50"))
+    model.Minimize(bypass_cost * sum(bypass_f) + reg_cost * sum(reg_f)
+                   + xbar_cost * sum(xbar_pen) + sum(all_f))
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = float(time_limit)
