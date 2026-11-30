@@ -233,3 +233,98 @@ MRRG_CAP=1 .venv/bin/python tools/ilp/mrrg_router.py --dfg out/mac/dfg.xml \
 - 布线失败的**局部**禁止条件（nogood）还没接：现有 `tools/ilp/cegis.py` 排除的是整份放置，等于没排除。
   下一步应该从 `mrrg_router` 的冲突资源反推"禁止某两个算子在同一个 PE 或同一列"，再回到放置层。
 - `ILP_ARRIVAL_CAP` 已实现但未评估（§7.2 的表里没有它的单独一列）。
+
+## 8. Congestion in the objective, and the two bugs that hid it
+
+§7 的结论"一条 `ILP_MIN_COLUMNS=3` 就能救回两个 case"是**单次运行**得出的，而本节 §8.4 的重复实验表明时间上限内的 CP-SAT 结果会随机器负载抖动，单点对比不可信。下面用**可布率**（同一配置跑多个 seed，看多少比例能在 `MRRG_CAP=1` 下解出合法布线）重新给结论。
+
+### 8.1 把拥塞写进目标函数（`tools/ilp/patch_cong_cost.py`）
+
+目标函数从 `min 10·Σhops + Σd` 扩展为
+
+```
+min 10·Σhops + Σd + ILP_CONG_WEIGHT·Σ_c (列 c 的节点数)² + ILP_ARR_WEIGHT·Σ_(pe,cycle) max(0, 到达数 − ILP_ARR_BUDGET)
+```
+
+- 列负载平方项：每列一个 `_cl` IntVar，平方用 `model.AddMultiplicationEquality(_sq, [_cl, _cl])`（**CP-SAT 没有 IntVar 的 `%` 和乘法运算符**，`pe % xdim` 会直接把进程搞崩，这是 §7 的 `MIN_COLUMNS` 已经踩过的坑）。
+- 到达拥塞项：每个 `(pe, cycle)` 一个 `_arr` 计数与 `_over` 松弛，`model.Add(_over >= sum(_arr) - budget)`，最小化时自动压到底。
+- `ILP_CONG_DEBUG=1` 打印 `CONGDBG ... objective / col_loads`，用来确认这一项**真的进了模型**。
+
+### 8.2 Bug A（我自己的）：列负载项其实是个常数
+
+第一版写成
+
+```python
+_here = [at[(n.idx, (p, t))] for p in pes if p[0] == _c for t in range(ii)]
+```
+
+**漏掉了 `for n in nodes.values()`**，于是 `n` 是上一层循环遗留的变量，`_cl` 只数"某一个节点在列 c 占的槽位数"，恒为 1；`Σ cl² ≡ 1`，整项是常数。症状极具迷惑性：`ILP_CONG_WEIGHT` 从 0.2 调到 1000，得到的放置**逐字节相同**。修复后 `col_loads=[(0,6),(1,5),(2,4),(3,5)]`、`Σcl²=102`、objective 2557 = 10×49 + 20×102 + Σd，行为立刻正常。
+
+**推论**：在此之前所有"目标函数怎么调都没用"的观测，根因都是这一行，而不是"CP-SAT 不敏感"。
+
+### 8.3 Bug B（上游既有）：CEGIS 的 nogood 子句从来没生效
+
+```python
+x, y, t = fb[n.idx]
+if (x, y, t) in slot_index:            # slot_index 的键是 ((x, y), t)
+    lits.append(at[(n.idx, (x, y, t))].Not())
+```
+
+3 元组永远查不到 2 元组键 → `lits` 恒空 → `if lits:` 不成立 → **每条 nogood 都被静默丢弃**。也就是说 `tools/ilp/cegis.py` 的 place → route → forbid 循环从建立起就学不到任何东西。
+
+修复（`tools/ilp/patch_cegis_key.py`）：`if ((x, y), t) in slot_index: lits.append(at[(n.idx, ((x, y), t))].Not())`。
+
+A/B 证据（把 node 0 的 `(2,3,2)` 作为单节点 nogood，3 个 seed，15 s，`CP_SAT_THREADS=1`）：
+
+| 版本 | seed 0 | seed 1 | seed 2 | 结论 |
+| --- | --- | --- | --- | --- |
+| 修复前（3 元组查表） | `(2,3,2)` SAME | `(2,3,2)` SAME | `(2,3,2)` SAME | 0/3，nogood 是死的 |
+| 修复后（2 元组查表） | `(2,1,0)` MOVED | `(2,1,0)` MOVED | `(2,1,0)` MOVED | 3/3，nogood 生效 |
+
+### 8.4 可布率（`MRRG_CAP=1`，II=4，2 kernel × 8 配置 × 2 seed，ILP 与路由各 40 s）
+
+数据：`runs/cong_rate/sweep2.tsv`；本机汇总：`C:\Users\61675\cgra_cong_rate.csv`。
+
+| kernel | 配置 | 可布率 | 放置列分布 | ILP 目标 zigzag 长 | 总寄存器步 |
+| --- | --- | --- | --- | --- | --- |
+| array_add | `off`（默认） | **0/2** | `0:14;1:6`（6 PE） | 14–15 | — |
+| array_add | `col0.02` | 0/2 | `0:14;1:6` | 14–15 | — |
+| array_add | `col0.05` | 0/2 | `0:14;1:6` | 14 | — |
+| array_add | `col0.1` | **2/2** | `0:9;1:5;2:4;3:2`（10–11 PE） | 29 | 37–39 |
+| array_add | `col0.2` | 2/2 | `0:7;1:5;2:4;3:4` | 29–30 | 36–60 |
+| array_add | `col0.5` | 2/2 | `0:7;1:5;2:4;3:4` | 31–33 | 58–70 |
+| array_add | `arr1.0` | **2/2**（1 OPTIMAL） | `0:14;1:6` → `0:11;1:6;2:2;3:1` | 18–19 | 26–28 |
+| array_add | `mincols3` | 2/2 | `0:10;1:6;2:3;3:1` | 21–22 | 30–35 |
+| mac | `off` | **1/2** | `0:16;1:6`（8 PE） | 23 / 29 | 40 |
+| mac | `col0.02` | 1/2 | `0:16;1:6` | 23 | — |
+| mac | `col0.05` | 1/2 | 同上 | 27 | 47 |
+| mac | `col0.1` | 1/2 + 1 UNKNOWN | `0:9;1:8;2:4;3:1`（11–12 PE） | 34–37 | 84 |
+| mac | `col0.2` | 1/2 + 1 UNKNOWN | `0:8;1:6;2:5;3:3` | 34–40 | 65 |
+| mac | `col0.5` | 1/2 + 1 UNKNOWN | `0:6..7;1:4..6;2:5..6;3:5` | 41–44 | 71 |
+| mac | `arr1.0` | **0/2** | `0:12..15;1:7..8`（7–8 PE） | 26–34 | — |
+| mac | `mincols3` | **2/2** | `0:12..13;1:4..8;2:4;3:1` | 26–28 | 43–68 |
+
+读法：
+
+1. **默认目标（min hops）是系统性不可布的，不是运气问题**：array_add 前 6 次运行（`off`/`col0.02`/`col0.05`）放置一律是 `0:14;1:6`，`MRRG_CAP=1` 一律 INFEASIBLE。
+2. **加拥塞项就能把它变成可布**：列负载权重有一个明显的门槛，`0.02`/`0.05` 完全没效果（放置逐字节不变），`0.1` 就到了拐点；代价是目标 zigzag 长度 14→29（+107%）。
+3. **最便宜的修法不是加列惩罚**：array_add 上用**到达拥塞**（`arr1.0`）只要 14→18（+29%）就 2/2 可布，因为它只打散"同一拍同一 PE 的到达"，不必把整个图摊到四列上；mac 上则相反，`arr1.0` 是 0/2，只有 `mincols3`（硬要求占满到第 3 列）达到 2/2。
+4. mac 的 `col0.1/0.2/0.5` 出现 UNKNOWN（40 s 未证完），所以它的 1/2 是下界，不是结论——**时间上限内 CP-SAT 的结论随机器负载抖动，必须用比率而不是单点**。
+5. **可布 ≠ 正确**：这里只统计 `MRRG_CAP=1` 下布线器能否解出合法路径集，还没有跑仿真。历史上"能布但仿真错值"是常态（§5 的 array_add 223/20），所以下一步必须先固定"能布"的配置，再回到仿真口径。
+
+### 8.5 复现
+
+```bash
+# 单点：看目标函数是否真的变了
+ILP_CONG_WEIGHT=0.1 ILP_CONG_DEBUG=1 .venv/bin/python tools/ilp/ilp_mapper.py --dfg out/array_add/dfg.xml \
+    --arch out/array_add/arch.json --ii 4 --hops 4 --time-limit 20 -o /tmp/p.txt
+# 可布率：每个配置多个 seed
+.venv/bin/python tools/ilp/exp_cong_rate.py array_add,mac 0 2 4 20 20 > runs/cong_rate/sweep2.tsv
+.venv/bin/python tools/ilp/exp_cong_report.py runs/cong_rate/sweep2.tsv
+```
+
+### 8.6 还没做
+
+- `ILP_ARRIVAL_CAP`（硬上限）只做了软版本，未评估。
+- 权重与 `10·Σhops` 的量纲关系是手工试出来的；`col` 项与 `hops` 项应改成"超线性惩罚 + 可布性硬约束"两级，而不是加权和。
+- nogood 修好之后，`tools/ilp/cegis.py` 应该接**端口级局部 nogood**（只禁冲突的那几个 `(node, pe, t)`，而不是整份放置），这是下一步。
