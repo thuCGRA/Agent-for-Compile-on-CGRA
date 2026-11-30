@@ -41,6 +41,10 @@ acc-thu/
 ├── arch/                硬件描述（ADL JSON）        → docs/01-architecture.md
 ├── kernels/             三个 C 内核 + kernels.tsv
 ├── scripts/             全流程 bash，每个脚本只做一件事
+├── tools/
+│   ├── sol/             标准化层：Solution / evaluate / adapt    → docs/12-interface.md
+│   ├── pins/            往 mapper 里注入放置（--pins/--pins_mode，含 fail-fast）
+│   └── ilp/             CP-SAT 放置与端口级布线（不进主流程，实验用）
 ├── toolchain/
 │   ├── patches/         对上游源码的全部改动（目前只有 1 个 2 行的 patch）
 │   └── include32/       32 位 glibc 头的空壳（见 docs/02-dfg.md）
@@ -61,8 +65,13 @@ acc-thu/
 | `map.sh` | `bash scripts/map.sh <k> [method] [II] [x] [y]` | `dfg.xml` + `arch.json` → `out/<k>/m<method>/`（含 `.bin`） |
 | `sim.sh` | `bash scripts/sim.sh <k> [method] [mem]` | `.bin` + `trace_0.txt` → `Matches/Mismatches` |
 | `run_all.sh` | `bash scripts/run_all.sh [k...]` | 以上串起来，打表 |
+| `eval.sh` | `bash scripts/eval.sh <k...>` 或 `--all-m0` | 唯一判定入口：`tools/sol/evaluate.py`，L2/L0 各跑一遍 |
 
-环境变量：`METHOD=1` 换模拟退火（`METHOD=1 bash scripts/run_all.sh mac`），`CONDA_ENV=xxx` 换 conda 环境。
+环境变量：`METHOD=1` 换模拟退火（`METHOD=1 bash scripts/run_all.sh mac`），`CONDA_ENV=xxx` 换 conda 环境，
+`FREEDOMS="L2"` 只跑一种自由度。
+
+`scripts/e2e_plan_a.sh` / `e2e_plan_b.sh` 是历史脚本（II 一个是输入、一个是输出），
+判据不统一，已被 `eval.sh` + `tools/sol` 取代，保留只为对照。
 
 ## kernel 清单
 
@@ -75,6 +84,32 @@ acc-thu/
 | `trmm` | `trmm` | 11 节点（DFG 跨外层循环切出来的一段）|
 
 `kernels/<k>/<k>.c` 与上游 `Morpher_DFG_Generator/benchmarks/` 下的文件逐字节相同。
+
+## 标准化接口（tools/sol）
+
+映射结果现在只有一种定义：`cgra-solution/1`（`tools/sol/schema.py`），带三种自由度。
+
+| 自由度 | 解里有什么 | 怎么注入 | 谁定 II |
+|---|---|---|---|
+| L0 | 只有 `(x,y)` | `--pins_mode 2` | mapper |
+| L1 | `(x,y,t)` 相位 | `--pins_mode 6` | 求解器 |
+| L2 | `(x,y,t)` + 端口级布线 | `--pins_mode 6 --port-path` | 求解器 |
+
+判定也只有一个入口：`tools/sol/evaluate.py`（输出 `cgra-report/1`，退出码 0 通过 / 1 被拒 /
+2 值错 / 3 环境问题）。注入了解就**不再 `II++` 重试**（`tools/pins/patch_failfast.py`），
+失败原因会显式打出来，不会被后续轮次掩盖。
+
+```
+bash scripts/eval.sh array_add mac                                  # L2 与 L0 各跑一遍
+.venv/bin/python tools/sol/adapt.py baseline --kernel out/array_add -o seed.json
+.venv/bin/python tools/sol/adapt.py project seed.json --freedom L0 -o seed_l0.json
+.venv/bin/python tools/sol/adapt.py evoplace seed_l0.json -o place.json
+```
+
+实测：5 个主力 kernel（array_add/mac/fir/conv2/trmm）两种自由度全 PASS；
+`out/*/m0` 下 15 个 4×4 kernel 里 10 个的 `routeInfo.log` 能回放成自己的结果，
+5 个不能——**seed 必须逐个验证**，否则进化算法会从错的起点出发。
+细节见 [docs/12-interface.md](docs/12-interface.md)。
 
 ## 三件套版本
 

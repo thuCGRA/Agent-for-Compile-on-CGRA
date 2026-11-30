@@ -162,6 +162,9 @@ int main(int argn, char *argc[])
 
 	auto start = chrono::steady_clock::now();
 
+	// FAILFAST: a pinned solution is only valid at the II it was solved for.
+	bool injectGiven = (args.pins_mode == 6) || !args.port_path_file.empty() ||
+	                    !args.route_path_file.empty();
 	bool mappingSuccess = false;
 	while (!mappingSuccess)
 	{
@@ -213,6 +216,15 @@ int main(int argn, char *argc[])
 		mapper->congestionInfoFile.close();
 		if (!mappingSuccess)
 		{
+		// FAILFAST: do not retry -- a larger II would re-modulate the pinned phases
+		// and report success for a solution we never actually evaluated.
+		if (injectGiven)
+		{
+			delete tempCGRA;
+			std::cout << "### FAILFAST: infeasible at II = " << II
+					  << ", not retrying\n";
+			return 2;
+		}
 
 			for (DFGNode &node : currDFG.nodeList)
 			{
