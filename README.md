@@ -111,6 +111,24 @@ bash scripts/eval.sh array_add mac                                  # L2 与 L0 
 5 个不能——**seed 必须逐个验证**，否则进化算法会从错的起点出发。
 细节见 [docs/12-interface.md](docs/12-interface.md)。
 
+## 两阶段流水线（tools/pipe）
+
+映射拆成 placing 与 routing 两段，中间只传 `cgra-solution/1`（即
+[tools/sol](tools/sol) 的 `Solution`）。详细契约见 [docs/13-pipeline.md](docs/13-pipeline.md)。
+
+```
+python tools/pipe/run.py --kernel out/array_add --placer ilp --router delegate --spatial --ii 4
+python tools/pipe/run.py --kernel out/array_add --placer file --place cand.json --router mrrg --ii 4
+```
+
+| 阶段 | 可选后端 | 输出 freedom |
+| --- | --- | --- |
+| placing | `baseline` / `ilp` / `spread` / `file` | `L0`（只有 x,y）或 `L1`（x,y,t） |
+| routing | `delegate`（交 mapper 的 A*） / `mrrg`（CP-SAT 端口级布线） | `L2` |
+
+实测（array_add, II=4）：`ilp --spatial + delegate`（L0）得 `243/0` PASS；
+把相位写死（L1）或自己布线（L2）都退化成 `223/20`。原因与结论见 docs/13 §5。
+
 ## 三件套版本
 
 | 组件 | 编译者 | 版本 | 为什么是这个 |
