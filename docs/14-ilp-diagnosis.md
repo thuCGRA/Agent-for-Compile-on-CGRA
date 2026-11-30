@@ -412,3 +412,72 @@ while(cgraInstance.dmem[MEM_SIZE/2-1]==0){   // loopend 哨兵（4x4 / 2 bank �
 - array_add 用 `d∈{0,1}` 时已经能终止，剩下的是历史遗留的 20 个错值（端口级布线的最后一公里，见 §5）。
 - mac 用 `d∈{0,1}` 仍然挂死：下一步先做 **II 扫描（4/5/6/8）× `d` 两档**，定位 mac 的哪个 STORE 没发；用 `SIMULATOR=1` 的逐周期指令流看 loop-exit 那一拍。
 - 之后才是把"可布 + 能终止 + 值正确"三个门都接进 `evaluate.py` 的判据里（现在"能终止"这一条只能靠 cap 变成显式失败，还没有正向判据）。
+
+## 10. "Never terminates" is now a verdict, not a timeout
+
+§9 的 SIMCAP 只加在仿真器里，调用方还得自己记得设环境变量。这一节把它接进唯一判定入口。
+
+### 10.1 `tools/sol/evaluate.py` 的改动（`tools/sol/patch_eval_simcap.py`）
+
+- `evaluate(..., simcap=200000)`，CLI `--simcap`；子进程环境里注入 `SIMCAP=<n>`。
+- 如果仿真输出里出现 `SIMCAP:`，报告变成 `stage="hang"`、`ok=false`、退出码 **2**，错误文本是
+  `simulation never terminated within 200000 cycles: SIMCAP: cycle cap ...`
+- `--simcap 0` 恢复旧行为（不限周期，靠 `--timeout-sim` 兜底）。
+
+基线回归：五 kernel × {L2, L0} = **10/10 PASS**，说明 cap 不影响正常仿真。
+拿 §9 那个 mac 的挂死解对比：
+
+| 版本 | 结果 | 耗时 |
+| --- | --- | --- |
+| 旧 | `no Matches/Mismatches line: timeout after 300s` | 300 s，且不区分阶段 |
+| 新 | `stage=hang`，`simulation never terminated within 200000 cycles` | **8.0 s**，退出码 2 |
+| `--simcap 0` | 旧行为（`timeout after 20s`） | — |
+
+### 10.2 mac 的 II × `d` 扫描：挂死只发生在 II=4 + `d∈{0,1}`
+
+| II | `d∈{0,1}` | `d` 任意（≤manhattan+1） |
+| --- | --- | --- |
+| 4 | **hang（loop-end 哨兵从未写入）** | 165/2 |
+| 5 | 165/2 | 165/2 |
+| 6 | 165/2 | mapper refused the placement |
+| 8 | 165/2 | 165/2 |
+
+- mac 的基线（A\*）在 II=4 是 `167/0 PASS`，所以 II=4 本身不是不可能，而是**ILP 在 II=4 且在紧时序模型下给出的相位，发射出来跑不完**。
+- 注意同一放置改用 mapper 的 A\* 布线（L1）也照样挂死（§9.4），所以责任在相位，不在我们的布线器。
+- 图省事的解释"`d` 太紧"并不成立：`d` 紧时只有 II=4 挂，`d` 松时 II=4 反而不挂。真正的分界是"**递推环在 II=4 时零松弛**"——此时任何一点相位偏差都会让 loop-exit 谓词链永远不成立。
+
+### 10.3 放置差异（mac，II=4）
+
+基线 vs ILP：22 个节点只有 2 个相同，loop-end 的 `STOREB` 从 `(0,1,3)` 变成 `(0,0,3)`（同一 bank 列，t 相同）。
+
+- 数据边残差：`d∈{0,1}` 模型下 ILP 的 `d>=2` 为 0（模型自洽），但 `d` 松时会出现 6 条。
+- 谓词边残差：基线 **7** 条、ILP 也是 **7** 条 → 谓词残差数**不能**区分挂死与正常，说明 PS 的时序规则两边都没建模（`ilp_mapper` 里 PS 边不参与相位约束，路由里直接跳过），目前的"能跑"是碰巧。
+
+### 10.4 用 cap 重跑 mac / fir 矩阵
+
+`CP_SAT_THREADS=1 CP_SAT_SEED=0 SA_SEED=0`，`--timeout-sim 60`：
+
+| kernel | placing | routing | 结果 | 耗时 |
+| --- | --- | --- | --- | --- |
+| mac | mapper | own | 167/0 **PASS** | 0.2 s |
+| mac | astar | delegate | 165/2 | 3.2 s |
+| mac | astar | mrrg | RouteError UNKNOWN | 31.3 s |
+| mac | sa | delegate | 165/2（II=5）| 6.7 s |
+| mac | sa | mrrg | RouteError UNKNOWN | 35.4 s |
+| mac | ilp | delegate | 165/2 | 25.8 s |
+| mac | ilp | mrrg | RouteError INFEASIBLE | 29.5 s |
+| fir | mapper | own | 391/0 **PASS** | 0.2 s |
+| fir | astar | delegate | infeasible at II=4 | 3.3 s |
+| fir | astar | mrrg | RouteError: edge 10→11 uses 5 reg > II-1 | 30.9 s |
+| fir | sa | delegate | infeasible at II=4 | 1.0 s |
+| fir | sa | mrrg | RouteError: edge 0→17 uses 4 reg > II-1 | 28.7 s |
+| fir | ilp | delegate | 391/0 **PASS** | 25.7 s |
+| fir | ilp | mrrg | 391/0 **PASS** | 44.4 s |
+
+对比 §8.3 那张表：同样的格子以前有多个 `仿真超时`（125 s 量级）、`mapper refused`、`UNKNOWN` 混在一起且不可复跑；现在**最慢一格 44 s，每个失败都带自己的阶段和原因**（`infeasible at II=4` / `RouteError ...` / `N wrong value(s)` / `hang`）。
+
+### 10.5 下一步
+
+1. **把 `hang` 变成反馈**：现在是"判死"，还没进 CEGIS 的割集。可用的信号是"II=4 + 紧 `d`"这个组合本身，最简单的做法是把 `hang` 当一个不可布点喂回局部割循环。
+2. **PS 时序规则要公式化**：7 条谓词边在基线与 ILP 上残差都非 0，说明现在能跑是运气；在 `ilp_mapper` 里给它一条和发射器一致的规则，才谈得上稳定。
+3. mac 的 II=4 需要单独看：用 `SIMULATOR=1` 的逐周期流确认 loop-exit 那一拍到底缺哪个操作数。

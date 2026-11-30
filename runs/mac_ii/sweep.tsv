@@ -1,0 +1,9 @@
+kernel	ii	d	place_hops	eval_verdict	detail
+mac	4	1		FAIL	mac          L1  II=4  -         FAIL  no Matches/Mismatches line: SIMCAP: cycle cap 200000 reached, the loop-end sentinel was never written
+mac	4	-1		FAIL	mac          L1  II=4  165/2     FAIL  2 wrong value(s)
+mac	5	1		FAIL	mac          L1  II=5  165/2     FAIL  2 wrong value(s)
+mac	5	-1		FAIL	mac          L1  II=5  165/2     FAIL  2 wrong value(s)
+mac	6	1		FAIL	mac          L1  II=6  165/2     FAIL  2 wrong value(s)
+mac	6	-1		FAIL	mac          L1  II=6  -         FAIL  mapper refused the placement
+mac	8	1		FAIL	mac          L1  II=8  165/2     FAIL  2 wrong value(s)
+mac	8	-1		FAIL	mac          L1  II=8  165/2     FAIL  2 wrong value(s)

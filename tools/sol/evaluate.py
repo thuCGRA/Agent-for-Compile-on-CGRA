@@ -163,11 +163,11 @@ def mem_from_mem_alloc(path):
     return None
 
 
-def run(argv, cwd, timeout):
+def run(argv, cwd, timeout, env=None):  # SIMCAP: env for the child
     t0 = time.time()
     try:
         proc = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT)
+                                stderr=subprocess.STDOUT, env=env)
         out = proc.communicate(timeout=timeout)[0]
         rc = proc.returncode
         log = out.decode("utf-8", "replace")
@@ -182,7 +182,8 @@ def run(argv, cwd, timeout):
 
 def evaluate(sol, kernel_dir, binaries, mem=None, timeout_map=300.0,
              timeout_sim=300.0, trace=None, mem_alloc=None, label="",
-             keep=False):
+             keep=False, simcap=200000):
+    # SIMCAP: 0 = no cap (old behaviour: a hang looks like a slow simulation).
     rep = Report(sol.kernel or label, sol.freedom, sol.ii)
     mapper = os.path.join(binaries, "cgra_xml_mapper")
     sim = os.path.join(binaries, "hycube_simulator")
@@ -276,12 +277,26 @@ def evaluate(sol, kernel_dir, binaries, mem=None, timeout_map=300.0,
 
         argv = [sim, "-c", bins[0], "-d", "trace_0.txt", "-a", "mem_alloc.txt",
                 "-m", str(mem), "-x", str(sol.xdim), "-y", str(sol.ydim), "-t", "1"]
-        rc, log, wall = run(argv, scratch, timeout_sim)
+        # SIMCAP: a configuration that never writes the loop-end sentinel spins
+        # forever inside the simulator; cap it so "hang" is a verdict, not a timeout.
+        sim_env = dict(os.environ)
+        if simcap:
+            sim_env["SIMCAP"] = str(int(simcap))
+        rc, log, wall = run(argv, scratch, timeout_sim, env=sim_env)
         rep.set(wall_sim=round(wall, 2))
         if log is None:
             return rep.fail("sim", "simulator " + rc if rc else "simulator did not run")
         io.open(os.path.join(scratch, "sim.log"), "w", encoding="utf-8").write(log)
         m = RE_SIM.search(log)
+        if not m and "SIMCAP:" in log:
+            # SIMCAP: the kernel ran off the cycle cap instead of writing the
+            # loop-end sentinel, i.e. the emitted program never terminates.
+            rep.set(stage="hang")
+            rep.set(ok=False)
+            rep.set(error="simulation never terminated within %d cycles: %s"
+                     % (int(simcap), log.strip().splitlines()[-1][:160]))
+            rep.set(wall_total=round(time.time() - t_start, 2))
+            return rep
         if not m:
             return rep.fail("sim", "no Matches/Mismatches line: %s" % log.strip()[:200])
         matches, mismatches = int(m.group(1)), int(m.group(2))
@@ -311,6 +326,9 @@ def main(argv=None):
                     help="simulator memory size (default: from mem_alloc.txt)")
     ap.add_argument("--timeout-map", type=float, default=300.0)
     ap.add_argument("--timeout-sim", type=float, default=300.0)
+    ap.add_argument("--simcap", type=int, default=200000,
+                    help="simulator cycle cap; 0 disables it.  A capped run fails "
+                         "in seconds with stage=hang instead of timing out")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
@@ -326,9 +344,9 @@ def main(argv=None):
     rep = evaluate(sol, args.kernel, args.binaries, mem=args.mem,
                    timeout_map=args.timeout_map, timeout_sim=args.timeout_sim,
                    trace=args.trace, mem_alloc=args.mem_alloc, label=label,
-                   keep=args.keep)
+                   keep=args.keep, simcap=args.simcap)
     code = rep.close(0 if rep.data["ok"] else
-                     (2 if rep.data["stage"] == "done" else
+                     (2 if rep.data["stage"] in ("done", "hang") else
                       (1 if rep.data["stage"] in ("inject", "route", "placement")
                        else 3)))
     rep.set(sol=args.sol)
