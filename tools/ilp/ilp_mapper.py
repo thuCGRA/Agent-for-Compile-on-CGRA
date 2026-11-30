@@ -410,6 +410,67 @@ def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
                 sys.exit("unknown select_coloc: %s" % select_coloc)
             n_selcoloc += 1
 
+    # CONGESTION: placement-side proxies for the resources the real router runs
+    # out of.  Every knob defaults to 0 (off) so earlier results reproduce.
+    min_cols = int(os.environ.get("ILP_MIN_COLUMNS", "0"))
+    max_per_pe = int(os.environ.get("ILP_MAX_PER_PE", "0"))
+    out_excl = int(os.environ.get("ILP_OUT_EXCL", "0"))
+    arrival_cap = int(os.environ.get("ILP_ARRIVAL_CAP", "0"))
+
+    if min_cols > 0:
+        # Force the placement off the memory column: the objective alone parks
+        # everything at x in {0,1} because that is where the hops are cheapest.
+        # (CP-SAT has no `%` on IntVar, so the column is a real variable.)
+        col_ge = []
+        for n in nodes.values():
+            col = model.NewIntVar(0, xdim - 1, "col_%d" % n.idx)
+            model.AddModuloEquality(col, pe_var[n.idx], xdim)
+            b = model.NewBoolVar("colge_%d" % n.idx)
+            model.Add(col >= min_cols).OnlyEnforceIf(b)
+            model.Add(col <= min_cols - 1).OnlyEnforceIf(b.Not())
+            col_ge.append(b)
+        model.Add(sum(col_ge) >= 1)
+
+    if max_per_pe > 0:
+        for p in pes:
+            here = [at[(n.idx, (p, t))] for n in nodes.values() for t in range(ii)]
+            model.Add(sum(here) <= max_per_pe)
+
+    if out_excl:
+        # OUTPUT_PORT_EXCL: the emitter stores one forwarding code per
+        # (PE, cycle, direction), and a resident op's result leaves through
+        # FU0.DP0_T exactly at (phase + latency) % II.  Two operators on the
+        # same PE whose output cycles coincide would share that port.
+        for p in pes:
+            for ot in range(ii):
+                lits = [at[(n.idx, (p, (ot - op_latency(p, n.op)) % ii))]
+                        for n in nodes.values()]
+                model.AddAtMostOne(lits)
+
+    if arrival_cap > 0:
+        # ARRIVAL_CAP: a cross-PE value enters through one of the four input
+        # crossbars, each carrying one value per cycle.  Same-PE edges use the
+        # local ALU path and never touch them.
+        for p in pes:
+            for t in range(ii):
+                arr = []
+                for n in nodes.values():
+                    for e_i, (v, _ni, _npb, _typ) in enumerate(n.outs):
+                        if v not in nodes:
+                            continue
+                        rem = model.NewBoolVar("rem_%d_%d_%d" % (n.idx, v, e_i))
+                        model.Add(pe_var[n.idx] != pe_var[v]).OnlyEnforceIf(rem)
+                        model.Add(pe_var[n.idx] == pe_var[v]).OnlyEnforceIf(rem.Not())
+                        b = model.NewBoolVar(
+                            "arr_%d_%d_%d_%d_%d_%d" % (n.idx, v, e_i, p[0], p[1], t))
+                        model.AddImplication(b, at[(v, (p, t))])
+                        model.AddImplication(b, rem)
+                        model.AddBoolOr(
+                            [at[(v, (p, t))].Not(), rem.Not(), b])
+                        arr.append(b)
+                if arr:
+                    model.Add(sum(arr) <= arrival_cap)
+
     hop_vars = []
     delay_vars = []
     for n in nodes.values():
@@ -480,7 +541,14 @@ def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
     solver.parameters.random_seed = int(os.environ.get("CP_SAT_SEED", "0"))
     status = solver.Solve(model)
 
+    # RELAX: a timeout is not evidence that the placement cannot exist, and a
+    # caller that treats it as one (bumping II) will never recover.  Keep the
+    # two apart, and say which one it was.
     name = solver.StatusName(status)
+    if status == cp_model.UNKNOWN:
+        return None, "UNKNOWN (time limit %.1fs exhausted, not a proof)" % time_limit
+    if status == cp_model.INFEASIBLE:
+        return None, "INFEASIBLE"
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return None, "solver returned %s" % name
 
@@ -523,6 +591,14 @@ def main(argv=None):
                          "the HyCUBE PE can feed through its local ALU path")
     ap.add_argument("--spatial", action="store_true",
                     help="write t=-1 so the mapper keeps phase ownership")
+    # RELAX: which heuristic constraints may be relaxed when the model is
+    # unsatisfiable.  "none" keeps the old behaviour.
+    ap.add_argument("--relax", choices=("none", "auto"), default="none",
+                    help="auto = when INFEASIBLE, retry with the heuristic rules "
+                         "relaxed in order (SELECT co-location, then the hop cap) "
+                         "and report which one was needed.  Physical rules "
+                         "(operator support, bank, one op per PE per cycle) are "
+                         "never relaxed.")
     ap.add_argument("-o", "--out", default="pins.txt")
     args = ap.parse_args(argv)
 
@@ -532,16 +608,46 @@ def main(argv=None):
     start = args.ii if args.ii > 0 else rmin
     print("dfg: %d node(s), RecMinII = %d, start II = %d" % (len(nodes), rmin, start))
 
+    # RELAX: the ladder.  Order matters: dropping SELECT co-location from
+    # "exactly" to "atleast" only loses the guarantee that the second operand
+    # arrives through the network, raising the hop cap only admits longer wires,
+    # and turning co-location off altogether is the last resort.  Each step says
+    # what it costs, so a solution that needed step 2 is never mistaken for one
+    # that the model produced unaided.
+    def relax_plan():
+        base = [("base", args.hops, args.select_coloc)]
+        if args.relax == "none":
+            return base
+        return base + [
+            ("select:atleast", args.hops, "atleast"),
+            ("select:off", args.hops, "off"),
+            ("hops:+2", args.hops + 2, args.select_coloc),
+            ("select:off+hops:+2", args.hops + 2, "off"),
+        ]
+
     for ii in range(start, args.max_ii + 1):
-        pins, info = build_and_solve(nodes, arch, ii, args.hops,
-                                     args.time_limit, args.objective,
-                                     args.route_cycles, args.timing,
-                                     select_coloc=args.select_coloc)
+        tries = []
+        pins = None
+        info = ""
+        for label, hops, scoloc in relax_plan():
+            pins, info = build_and_solve(nodes, arch, ii, hops,
+                                         args.time_limit, args.objective,
+                                         args.route_cycles, args.timing,
+                                         select_coloc=scoloc)
+            tries.append((label, info))
+            if pins is not None or info.startswith("UNKNOWN"):
+                break
         if pins is None:
-            print("II = %-2d  %s" % (ii, info))
+            print("II = %-2d  FAILED  %s" % (
+                ii, "  ".join("[%s] %s" % (l, i) for (l, i) in tries)))
+            if info.startswith("UNKNOWN"):
+                print("         the time limit ran out, so this II is unproven, "
+                      "not impossible: raise --time-limit before raising --max-ii")
             continue
-        print("II = %-2d  %s" % (ii, info))
-        lines = ["# node x y t   (t<0 = spatial only)"]
+        extra = "" if len(tries) == 1 else "  relaxed=%s" % tries[-1][0]
+        print("II = %-2d  %s%s" % (ii, info, extra))
+        lines = ["# node x y t   (t<0 = spatial only)",
+                 "# relaxed=%s" % tries[-1][0]]
         for idx in sorted(pins):
             x, y, t = pins[idx]
             lines.append("%d %d %d %d" % (idx, x, y, -1 if args.spatial else t))
