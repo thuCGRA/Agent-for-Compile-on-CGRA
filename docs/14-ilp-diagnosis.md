@@ -328,3 +328,87 @@ ILP_CONG_WEIGHT=0.1 ILP_CONG_DEBUG=1 .venv/bin/python tools/ilp/ilp_mapper.py --
 - `ILP_ARRIVAL_CAP`（硬上限）只做了软版本，未评估。
 - 权重与 `10·Σhops` 的量纲关系是手工试出来的；`col` 项与 `hops` 项应改成"超线性惩罚 + 可布性硬约束"两级，而不是加权和。
 - nogood 修好之后，`tools/ilp/cegis.py` 应该接**端口级局部 nogood**（只禁冲突的那几个 `(node, pe, t)`，而不是整份放置），这是下一步。
+
+## 9. Local cuts in CEGIS, and the hang that was hiding behind a timeout
+
+### 9.1 为什么"整份放置"的 nogood 没用
+
+`tools/ilp/cegis.py` 的反馈是"这一整份放置不可布"，20 个节点在 6–16 个 PE 槽位上的组合是天文数字，禁掉一个点等于让求解器随机走一步——而且 §8.3 的那个键 bug 让它连这一步都没走成。真正缺的信号是**哪个资源被抢了**。
+
+`tools/ilp/cegis_local.py`（新）在 CAP=1 判 INFEASIBLE 之后做一件事：
+
+```
+把端口容量放松到 2 再解一次路由  ->  找出被两个以上生产者共用的 (x, y, cycle, port)
+                                ->  对这条端口上的生产者生成一条小子句
+                                    not (u 在它的槽位 AND v 在它的槽位)
+```
+
+这是**有指导的割**，不是可证明的 nogood：容量 2 的解只是"被迫共享了这个端口"，换一种路由未必一定要共享，所以子句可能割掉一个本来可布的放置。这是有意的折中——可证明的割学不到东西，有指导的割学得快，而且**正确性由最后那次 CAP=1 求解来判定**（循环只在 CAP=1 解出时才报 ROUTABLE）。
+
+### 9.2 效果：1–2 轮就收敛
+
+| kernel | `--route-cycles` | 第 1 轮放置 | CAP=1 | CAP=2 诊断 | 割 | 收敛 |
+| --- | --- | --- | --- | --- | --- | --- |
+| array_add | -1（d 任意） | hops=14 | INFEASIBLE | OPTIMAL，3 条争用端口 | 2 条子句 | 第 2 轮 hops=15 → **CAP=1 OPTIMAL**，71.9 s |
+| mac | -1 | hops=23 | INFEASIBLE | OPTIMAL，30 条争用端口 | 3 条子句 | 第 2 轮 hops=20 → **CAP=1 OPTIMAL**，87.8 s |
+| array_add | 1（d∈{0,1}） | hops=23 | **FEASIBLE** | — | 0 | 第 1 轮即可布，52.1 s |
+| mac | 1 | hops=24 | **OPTIMAL** | — | 0 | 第 1 轮即可布，41.6 s |
+
+争用端口的形态很具体，例如 array_add 第 1 轮：
+
+```
+(0,1,cycle 3,ER_RO) 被生产者 9 和 13 共用
+(0,1,cycle 0,ER_RI) 被生产者 9 和 13 共用
+```
+
+也就是节点 9 和 13 的两个值挤在同一个 PE 的同一个东向输入寄存器上——这正是"20 个节点压进 `x∈{0,1}` 两列"的具体后果，和 §8 的可布率结论对得上。
+
+顺带一个重要现象：**`d∈{0,1}` 的紧时序模型反而更容易布**（第 1 轮就 FEASIBLE/OPTIMAL），因为每多一个 wrap 选择，路由模型就多一堆"合法但会抢寄存器"的路径。
+
+### 9.3 然后撞上了第二个墙：仿真器永不返回
+
+把 §9.2 的解送进 `tools/sol/evaluate.py`，array_add 与 mac 都是
+
+```
+FAIL  no Matches/Mismatches line: timeout after 300s
+```
+
+300 s 超时既不告诉你是 mapper 卡住还是仿真器卡住，也不告诉你卡在哪里。**给仿真器加一个周期上限**（`tools/pins/patch_sim_cap.py`）：`SIMCAP=200000` 或新加的 `-N 200000`，命中时打印
+
+```
+SIMCAP: cycle cap 200000 reached, the loop-end sentinel was never written
+```
+
+并 `return 3`。原因在 `src/simulator/hycube_sim.cpp` 的终止条件：
+
+```cpp
+while(cgraInstance.dmem[MEM_SIZE/2-1]==0){   // loopend 哨兵（4x4 / 2 bank 时是地址 2047）
+    cgraInstance.executeCycle(count++);
+}
+```
+
+发出的配置如果**从来没执行到写 loop-end 哨兵的那条 STORE**，这个循环就永远不退出。
+
+回归验证：加 cap 之后基线仍然 4/4 通过（array_add L2/L0 243/0、mac L2/L0 167/0），说明 cap 不影响正常仿真。
+
+### 9.4 责任归属：是放置，不是我们的路由
+
+同一个放置，把布线交给 mapper 自己的 A\*（`freedom=L1` 投影，`--pins_mode 6`），结果**一样挂死**：
+
+| kernel | L2（我们的端口级路由） | L1（mapper 的 A\*） |
+| --- | --- | --- |
+| array_add（`d` 任意） | SIMCAP 挂死 | SIMCAP 挂死 |
+| mac（`d` 任意） | SIMCAP 挂死 | SIMCAP 挂死 |
+| array_add（`d∈{0,1}`） | 223/20（能结束，值错） | — |
+| mac（`d∈{0,1}`） | SIMCAP 挂死 | — |
+
+所以"永不写回 loop-end 哨兵"是**放置/相位**的性质，不是布线器选路的问题。它和 `d` 的取值强相关：`d` 放开到 `manhattan+1` 时，ILP 给出一些"模 II 合法、但发射器实现不了"的相位差，于是整条 loop-exit 的谓词链失效、STORE 一次都不发。
+
+这与 §8 里"ILP 的时序模型乐观（`d>=2` 的边 1/0/4/4 vs A\* 0/1/1/0）"是同一个病：**`d` 的自由度必须与发射器真正能实现的集合对齐**，否则放置层会系统性地产生"能布、但语义上跑不完"的解。
+
+### 9.5 现状与下一步
+
+- 可布性这件事**已经在 1–2 轮内解决**，代价是 hops +7%…+64%（14→15、23→20），而不是 §7 那种把图摊平到四列的代价。
+- array_add 用 `d∈{0,1}` 时已经能终止，剩下的是历史遗留的 20 个错值（端口级布线的最后一公里，见 §5）。
+- mac 用 `d∈{0,1}` 仍然挂死：下一步先做 **II 扫描（4/5/6/8）× `d` 两档**，定位 mac 的哪个 STORE 没发；用 `SIMULATOR=1` 的逐周期指令流看 loop-exit 那一拍。
+- 之后才是把"可布 + 能终止 + 值正确"三个门都接进 `evaluate.py` 的判据里（现在"能终止"这一条只能靠 cap 变成显式失败，还没有正向判据）。

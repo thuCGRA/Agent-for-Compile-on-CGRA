@@ -25,6 +25,9 @@ struct arguments
 	int xdim = 4;
 	int ydim = 4;
 	int type = 1; //for the momory arrangement 1: memories on left 2: memories on both sides
+	// SIMCAP: 0 = unlimited.  Any positive value stops a simulation that never
+	// writes the loop-end sentinel instead of spinning forever.
+	int maxCycles = 0;
 };
 
 arguments parse_arguments(int argc, char *argv[])
@@ -39,7 +42,7 @@ arguments parse_arguments(int argc, char *argv[])
 
 	opterr = 0;
 
-	while ((c = getopt(argc, argv, "c:d:a:m:x:y:t:")) != -1)
+	while ((c = getopt(argc, argv, "c:d:a:m:x:y:t:N:")) != -1)
 		switch (c)
 		{
 		case 'c':
@@ -62,6 +65,9 @@ arguments parse_arguments(int argc, char *argv[])
 			break;
 		case 't':
 			ret.type = atoi(optarg);
+			break;
+		case 'N': // SIMCAP
+			ret.maxCycles = atoi(optarg);
 			break;
 		case '?':
 			if (optopt == 'c')
@@ -95,6 +101,11 @@ int main(int argc, char* argv[]) {
 	int xdim = args.xdim;
 	int ydim = args.ydim;
 	int type = args.type;
+	int maxCycles = args.maxCycles; // SIMCAP
+	{ // SIMCAP: environment fallback so wrappers need not change their argv
+		const char *e = getenv("SIMCAP");
+		if (e && atoi(e) > 0) maxCycles = atoi(e);
+	}
 	
 //	string cmemfileName(argv[1]);
 //	string dmemfileName(argv[2]);
@@ -125,6 +136,13 @@ int main(int argc, char* argv[]) {
 	}
 #else
 	while(cgraInstance.dmem[MEM_SIZE/2-1]==0){
+		// SIMCAP: a configuration that never writes the loop-end sentinel used to
+		// hang here forever, which downstream looks like a slow simulation.
+		if(maxCycles > 0 && count >= maxCycles){
+			cerr << "SIMCAP: cycle cap " << maxCycles
+			     << " reached, the loop-end sentinel was never written\n";
+			return 3;
+		}
 		cgraInstance.executeCycle(count);
 		count++;
 	}
