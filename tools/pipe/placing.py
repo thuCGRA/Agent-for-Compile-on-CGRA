@@ -13,18 +13,27 @@ bitstream, and never knows how the value will travel.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
+ROOT = os.path.dirname(TOOLS)
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
 from sol import adapt, schema      # noqa: E402
 
+MAPPER = os.path.join(ROOT, "out", "cgra_xml_mapper")
 RE_II = re.compile(r"II\s*=\s*(\d+)")
+RE_SUCCESS = re.compile(r"Map Success with II = (\d+)")
+RE_SAPIN_LINE = re.compile(r"^SAPIN\s+(\d+)\s+(\S+)\s+(-?\d+)\s*$", re.M)
+RE_PE_T = re.compile(r"-T(\d+)$")
+RE_PE_XY = re.compile(r"_X(\d+)_Y(\d+)")
+
+METHODS = {"astar": 0, "sa": 1}
 
 
 class PlacerError(Exception):
@@ -42,8 +51,74 @@ def _solution(prob, ii, posts, freedom, solver, provenance=None):
     )
 
 
+# ---------------------------------------------------------------- mapper-backed
+
+def _run_mapper(prob, method, ii=0, timeout=300.0):
+    """Run the C++ mapper on a private copy of dfg/arch.
+
+    The mapper writes its artifacts next to the *dfg*, not into the cwd, so the
+    copy is what keeps ``out/<kernel>/`` clean and the parallel runs from
+    overwriting each other.
+    """
+    tmp = tempfile.mkdtemp(prefix="pipe_place_m%d_" % method)
+    for src, name in ((prob.dfg, "dfg.xml"), (prob.arch, "arch.json")):
+        shutil.copy(src, os.path.join(tmp, name))
+    cmd = [MAPPER, "-d", "dfg.xml", "-j", "arch.json",
+           "-x", str(prob.xdim), "-y", str(prob.ydim),
+           "-i", str(int(ii)), "-t", "HyCUBE_4REG", "-m", str(int(method))]
+    proc = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True,
+                          timeout=timeout)
+    log = (proc.stdout or "") + (proc.stderr or "")
+    m = RE_SUCCESS.search(log)
+    if not m:
+        raise PlacerError("mapper -m %d found no mapping (rc=%d): %s"
+                          % (method, proc.returncode,
+                             log.strip().replace("\n", " ")[-200:]))
+    return tmp, log, int(m.group(1)), proc.returncode
+
+
+def astar(prob, ii=0, timeout=300.0, **kw):
+    """Placement from PathFinder's own estimate-and-route pass (method 0)."""
+    tmp, log, used, _rc = _run_mapper(prob, 0, ii=ii, timeout=timeout)
+    sol, path = adapt.from_baseline(tmp, ii=used)
+    out = adapt.project(sol, "L1")
+    out.ii = used
+    out.provenance["source"] = os.path.basename(path)
+    return out
+
+
+def sa(prob, ii=0, timeout=300.0, **kw):
+    """Placement from the C++ simulated annealer (method 1).
+
+    ``SAMap`` exits as soon as its initial mapping is valid and writes no
+    routeInfo at all, so the placement is parsed from the ``SAPIN`` dump this
+    tree adds to ``SimulatedAnnealingMapper.cpp``.
+
+    The PE names are the mapper's, ``PE_MEM_X0_Y1-T3`` for a memory PE and
+    ``PE_X2|_Y0|-T1`` for an ALU one -- the bars are part of the name, so they
+    have to come out before x/y can be read (dropping them is what silently
+    loses every ALU node and keeps only the memory ones).
+    """
+    tmp, log, used, _rc = _run_mapper(prob, 1, ii=ii, timeout=timeout)
+    posts = []
+    for node, pe, lat in RE_SAPIN_LINE.findall(log):
+        name = pe.replace("|", "")
+        mt = RE_PE_T.search(name)
+        t = int(mt.group(1)) if mt else (int(lat) % used if used else 0)
+        xy = RE_PE_XY.search(name[:mt.start()] if mt else name)
+        if not xy:
+            continue
+        posts.append((int(node), int(xy.group(1)), int(xy.group(2)), int(t)))
+    if not posts:
+        raise PlacerError("sa: no SAPIN placement in the mapper log")
+    return _solution(prob, used, posts, "L1", "sa",
+                     {"log_tail": log.strip().splitlines()[-1]})
+
+
+# ------------------------------------------------------------------ our solvers
+
 def baseline(prob, ii=None, **kw):
-    """The mapper's own result, lifted into the IR.  L2 in, L1 out."""
+    """The mapper's own recorded result, lifted into the IR.  L2 in, L1 out."""
     sol, log = adapt.from_baseline(prob.dir, ii=ii)
     out = adapt.project(sol, "L1")
     out.ii = sol.ii
@@ -62,12 +137,8 @@ def from_file(prob, path, **kw):
 
 
 def ilp(prob, ii=0, spatial=False, time_limit=60.0, hops=4, **kw):
-    """CP-SAT placement (tools/ilp/ilp_mapper.py).
-
-    ``ii=0`` lets the solver start from RecMinII.  ``spatial`` drops the phase
-    column, which turns the answer into an L0 seed.
-    """
-    tmp = tempfile.mkdtemp(prefix="pipe_place_")
+    """CP-SAT placement (tools/ilp/ilp_mapper.py)."""
+    tmp = tempfile.mkdtemp(prefix="pipe_place_ilp_")
     pins = os.path.join(tmp, "pins.txt")
     cmd = [sys.executable, os.path.join(TOOLS, "ilp", "ilp_mapper.py"),
            "--dfg", prob.dfg, "--arch", prob.arch,
@@ -87,7 +158,8 @@ def ilp(prob, ii=0, spatial=False, time_limit=60.0, hops=4, **kw):
         if not line:
             continue
         f = line.split()
-        posts.append((int(f[0]), int(f[1]), int(f[2]), int(f[3]) if len(f) > 3 else -1))
+        posts.append((int(f[0]), int(f[1]), int(f[2]),
+                      int(f[3]) if len(f) > 3 else -1))
     if not posts:
         raise PlacerError("ilp_mapper produced no pins")
     used = int(ii) or int((RE_II.findall(log) or ["0"])[-1])
@@ -97,20 +169,14 @@ def ilp(prob, ii=0, spatial=False, time_limit=60.0, hops=4, **kw):
 
 
 def spread(prob, **kw):
-    """A trivial deterministic placer: memory ops in the x=0 column, arithmetic
-    round-robin over the rest of the grid, no phase.
-
-    It exists to keep the pipeline honest -- if a stage cannot survive an input
-    this dumb, the interface is hiding a dependency.
-    """
+    """A trivial deterministic placer, to prove the interface is input-agnostic."""
     posts = []
     mem = prob.mem_ops()
     alu = prob.alu_ops()
     for i, n in enumerate(mem):
         posts.append((n, 0, i % prob.ydim, -1))
-    ymem = 1 if mem else 0
     spots = [(x, y) for y in range(prob.ydim) for x in range(prob.xdim)]
-    if ymem:
+    if mem:
         spots = [s for s in spots if s[0] != 0] or spots
     for i, n in enumerate(alu):
         x, y = spots[i % len(spots)]
@@ -119,6 +185,8 @@ def spread(prob, **kw):
 
 
 PLACERS = {
+    "astar": astar,
+    "sa": sa,
     "baseline": baseline,
     "ilp": ilp,
     "spread": spread,

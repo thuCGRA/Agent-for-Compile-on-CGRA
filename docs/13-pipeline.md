@@ -137,3 +137,102 @@ python tools/pipe/run.py --placer file --place cand.json --router mrrg --ii 4
 - `mrrg` 的 `--allow-long` 会让 mapper 接受寄存器步数超过 `II-1` 的边，但仿真可能不收敛。
 - 8×8 架构的注入回放在 `resolvePort` 上段错误（未修）。
 - `spread` 只作接口烟测，不代表任何有意义的放置质量。
+
+## 8. 组合矩阵：placing × routing（5 个 kernel，30 格）
+
+`tools/pipe/matrix.py` 把 `{placing} × {routing} × {kernel}` 一次跑完，每格都走同一个
+`evaluate.py`，所以数字可比。每个 kernel 先跑一行 `native`——把 mapper 自己的解按 L2 回放，
+它是"这条路本身能通"的参照。
+
+```bash
+export CP_SAT_THREADS=1 CP_SAT_SEED=0 SA_SEED=0      # 见 §8.3：不固定这两个就不可复现
+.venv/bin/python tools/pipe/matrix.py \
+    --kernels array_add mac fir conv2 trmm \
+    --placers astar sa ilp --routers delegate mrrg \
+    --solve-time 60 --out runs/matrix
+```
+
+### 8.1 新增两个 placing 后端
+
+| 名字 | 是什么 | 输出自由度 |
+| --- | --- | --- |
+| `astar` | 用 mapper 自己的 PathFinder 跑一遍 `-m 0`，把它的 `routeInfo.log` 读回 IR；相位是它估出来的 | L1 |
+| `sa` | 用 C++ 退火器跑一遍 `-m 1` | L1 |
+
+`SAMap()` 一旦初始映射合法就直接 `return true`，**一条 log 都不写**（`*-SA.routeInfo.log`
+永远是 0 字节）。所以这个树给它加了 `dumpSAPlacement()`，在成功返回前把
+`dfg_node_placement` 打到 stdout：
+
+```
+### SAPIN 20 20 20          # 条数 / sortedNodeList / dfg 节点数
+SAPIN 5 PE_MEM_X0_Y0-T3 11  # node / PE 名 / 绝对 latency
+```
+
+PE 名字有两种形态：memory PE 是 `PE_MEM_X0_Y1-T3`，ALU PE 是 `PE_X2|_Y0|-T1`。
+**必须先把 `|` 剥掉**再读 x/y；否则只能解析到 memory 节点（第一版矩阵就这样得出
+"SA 只映射 7/20"的错误结论，实际是 20/20）。
+
+### 8.2 结果（确定性设置）
+
+`PASS 数字 = matches/mismatches`；`inf` = 注入不可行（fail-fast 拒绝）；`TO` = 仿真超时
+（90 s）；`ref` = 注入被接受但 mapper 拒绝布线。带 `*` 的两格来自 8 线程那轮（该 kernel
+没进确定性重跑）。
+
+| kernel (nodes) | native | astar+d | astar+m | sa+d | sa+m | ilp+d | ilp+m |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| trmm (11) | 5/0 | 5/0 | 5/0 | 5/0 | 5/0 | 5/0 | 5/0 |
+| array_add (20) | 243/0 | 223/20 | 242/1 | 223/20 | inf | 223/20 | inf |
+| mac (22) | 167/0 | 165/2 | TO | 165/2 (II=5) | ref | 165/2 | 165/2 |
+| conv2 (22) | 163/0 | 153/10 | inf | 153/10 | inf | TO* | inf* |
+| fir (21) | 391/0 | inf | TO | inf | TO | **391/0** | **391/0** |
+
+30 格流水线里只有 8 格 PASS：trmm 六格全过，加上 fir 的 `ilp × {d, m}`。参考行 5/5 PASS、
+每格 0.2 s。
+
+### 8.3 同样参数跑两遍，6 个格子会翻转
+
+第一轮与第二轮（`CP_SAT_THREADS=8` 默认、`--solve-time 45`）同参不同果：
+
+| 格子 | 第一轮 | 第二轮 |
+| --- | --- | --- |
+| array_add astar+m | 223/20 | mapper 拒绝布线 |
+| array_add ilp+d | 223/20 | 仿真器无输出 |
+| mac astar+m | 165/2 | 仿真超时 |
+| mac sa+d | infeasible@4 | mapper 拒绝 |
+| mac sa+m | infeasible@4 | mrrg UNKNOWN |
+| fir ilp+d | **391/0 PASS** | infeasible@4 |
+
+两个来源：
+
+1. `tools/ilp/ilp_mapper.py`、`tools/ilp/mrrg_router.py` 默认 `CP_SAT_THREADS=8`；
+   多 worker 的 CP-SAT 解不唯一，`random_seed` 也不保证。`CP_SAT_THREADS=1 CP_SAT_SEED=0`
+   后同一格稳定。
+2. `SimulatedAnnealingMapper.cpp:419/463` 用 `std::random_device` 播种、`:903` 用
+   `std::chrono::system_clock::now()`，**SA 本身不可复现**，mac 上还会让 mapper 直接
+   SIGABRT（`-m 1` rc=-6）。已加 `saSeed()`：`SA_SEED=<n>` 固定，不设保持原行为。
+   `SA_SEED=0` 连跑两次 SAPIN md5 相同（`853da19b27da`），不设两次不同。
+
+### 8.4 怎么读这张表
+
+1. **评测通路没问题**：`native` 5/5 PASS、0.2 s，说明 `routeInfo → IR → --port-path → 仿真`
+   这条链是逐字节忠实的。
+2. **`astar` 与 `sa` 不是两个独立基线**：四个 kernel 上逐节点完全相同，mac 上只有 7 个
+   节点差 `(x,y)`、4 个差 `t`。原因就是 §8.1 那句——初始映射合法时退火根本没启动。
+   想要真退火，得先让它无效启动（改 `isCurrMappingValid` 的判据或强制跑温度链）。
+3. **相位被钉死后，A\* 布线复现不出自己原来的布线**：array_add `223/20`、conv2 `153/10`、
+   mac `165/2`，三次运行逐字相同。不是随机，是 A\* 在给定 `(x,y,t)` 下选的路与它自己
+   原来的路不同，而 TREG 停车圈数本身是语义的一部分（多一圈少一圈都坏）。
+4. **`mrrg` 是唯一能改进 A\* 的布线器**：array_add 上 `242/1`，比 A\* 布线的 `223/20`
+   少 19 个错值；trmm 全通。但 conv2/array_add 的 ilp 放置注入仍然 INFEASIBLE。
+5. **只有 trmm（11 节点）全组合通过，fir 只被 ILP placing 救回来**（391/0，两个 router
+   都过）。II=4 下资源太紧是主因，不是接口。
+
+### 8.5 对"placing / routing 分别进化"的含义
+
+- 接口成立：一个 JSON 进、一个 report 出，30 格没有一格是格式错误。
+- 但两个臂今天不独立：`routing=delegate` 会自己重解相位（等于忽略 IR 里的 `t`），所以
+  "进化 placing + A\* 布线"这条臂测的是 A\* 的重解能力，不是进化出来的放置。
+- 要做真正的组合搜索：routing 必须用 `mrrg`（尊重 IR），fitness 用
+  `(mismatches, ii_used, regs)`，一次评估一次调用。
+- 先决条件：固定 `CP_SAT_THREADS/SEED` 与 `SA_SEED`；II 要么扫一遍定下来，要么让它和
+  放置一起进基因型；把超时也当成一次确定的评估结果。

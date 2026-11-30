@@ -1,0 +1,19 @@
+kernel,placing,routing,freedom,ii,matches,mismatches,stage,wall,error
+array_add,astar,delegate,L1,4,223,20,done,1.2,20 wrong value(s)
+array_add,astar,mrrg,L2,4,242,1,done,93.9,1 wrong value(s)
+array_add,sa,delegate,L1,4,223,20,done,1.2,20 wrong value(s)
+array_add,sa,mrrg,L2,4,223,20,done,94.3,20 wrong value(s)
+array_add,ilp,delegate,L1,4,223,20,done,90.8,20 wrong value(s)
+array_add,ilp,mrrg,L1,4,,,route,93.7,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=23 wall=1.27s   wrote /tmp/pipe_route_9wdbpsj8/routes.
+mac,astar,delegate,L1,4,165,2,done,3.1,2 wrong value(s)
+mac,astar,mrrg,L2,4,,,sim,186.4,no Matches/Mismatches line: timeout after 90s
+mac,sa,delegate,-,,,,placement,5.0,PlacerError: mapper -m 1 found no mapping (rc=-6): cgra_xml_mapper: /home/sutong/acc-thu-ilp/src/mapper/src/mapper/PathF
+mac,sa,mrrg,L2,4,,,sim,186.1,no Matches/Mismatches line: timeout after 90s
+mac,ilp,delegate,L1,4,165,2,done,90.8,2 wrong value(s)
+mac,ilp,mrrg,L2,4,165,2,done,100.2,2 wrong value(s)
+fir,astar,delegate,L1,,,,inject,3.2,infeasible at II = 4 (no retry)
+fir,astar,mrrg,L2,4,,,sim,129.4,no Matches/Mismatches line: timeout after 90s
+fir,sa,delegate,L1,,,,inject,1.0,infeasible at II = 4 (no retry)
+fir,sa,mrrg,L2,4,,,sim,122.5,no Matches/Mismatches line: timeout after 90s
+fir,ilp,delegate,L1,4,391,0,done,90.7,
+fir,ilp,mrrg,L2,4,391,0,done,106.2,

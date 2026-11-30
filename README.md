@@ -123,11 +123,24 @@ python tools/pipe/run.py --kernel out/array_add --placer file --place cand.json 
 
 | 阶段 | 可选后端 | 输出 freedom |
 | --- | --- | --- |
-| placing | `baseline` / `ilp` / `spread` / `file` | `L0`（只有 x,y）或 `L1`（x,y,t） |
+| placing | `baseline` / `astar` / `sa` / `ilp` / `spread` / `file` | `L0`（只有 x,y）或 `L1`（x,y,t） |
 | routing | `delegate`（交 mapper 的 A*） / `mrrg`（CP-SAT 端口级布线） | `L2` |
 
 实测（array_add, II=4）：`ilp --spatial + delegate`（L0）得 `243/0` PASS；
 把相位写死（L1）或自己布线（L2）都退化成 `223/20`。原因与结论见 docs/13 §5。
+
+组合矩阵（5 kernel × 3 placing × 2 routing）一条命令跑完，每格都走同一个判定器：
+
+```bash
+export CP_SAT_THREADS=1 CP_SAT_SEED=0 SA_SEED=0   # 不固定这两个就不可复现
+python tools/pipe/matrix.py --kernels array_add mac fir conv2 trmm \
+    --placers astar sa ilp --routers delegate mrrg --solve-time 60 --out runs/matrix
+```
+
+结果见 [docs/13-pipeline.md](docs/13-pipeline.md) §8。三个要点：`astar` 与 `sa` 的放置逐节点
+相同（SA 在初始映射合法时直接退出，退火没启动，所以要拿它当独立基线得先修这件事）；
+`delegate` 会自己重解相位，因此测不出 placing 的好坏；`mrrg` 是唯一能改进 A\* 的布线器
+（array_add `223/20` → `242/1`）。
 
 ## 三件套版本
 
