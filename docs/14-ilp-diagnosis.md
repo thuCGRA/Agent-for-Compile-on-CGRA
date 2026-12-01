@@ -481,3 +481,88 @@ while(cgraInstance.dmem[MEM_SIZE/2-1]==0){   // loopend 哨兵（4x4 / 2 bank �
 1. **把 `hang` 变成反馈**：现在是"判死"，还没进 CEGIS 的割集。可用的信号是"II=4 + 紧 `d`"这个组合本身，最简单的做法是把 `hang` 当一个不可布点喂回局部割循环。
 2. **PS 时序规则要公式化**：7 条谓词边在基线与 ILP 上残差都非 0，说明现在能跑是运气；在 `ilp_mapper` 里给它一条和发射器一致的规则，才谈得上稳定。
 3. mac 的 II=4 需要单独看：用 `SIMULATOR=1` 的逐周期流确认 loop-exit 那一拍到底缺哪个操作数。
+
+## 11. 谓词边：上一节的判断需要修正
+
+§10.5 我说"PS 时序规则没被任何一方建模，能跑是运气"。这一节是实测，结论要改。
+
+### 11.1 测量方法
+
+`tools/ilp/ps_edges.py`：解析 DFG，取基线解（`adapt.from_baseline`）的放置与 routeInfo，对每条边算 `d = (t_dst − t_src − L_src) mod II`（`L_src` = 源算子在它所落那一列的延迟：`PE_MEM` 列 2，ALU 列 1），并从 route 的端口序列里数寄存器步数。
+
+### 11.2 五 kernel 全部 25 条谓词边的实测
+
+| kernel | 谓词边 | type | t_src→t_dst | hops | regs | d | 目的算子 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| array_add | 11>12 | P | 0→2 | 1 | 0 | 0 | CMERGE |
+| array_add | 11>19 | P | 0→2 | 0 | 0 | 0 | STOREB |
+| array_add | 2>13 | P | 1→2 | 1 | 0 | 0 | CMERGE |
+| array_add | 2>20017 | P | 1→2 | 2 | 0 | 0 | STOREB |
+| mac | 12>13 / 12>15 / 12>21 | P | 0→2 | 2/1/1 | 0 | 0 | CMERGE/CMERGE/STOREB |
+| mac | 8>0 | **PS** | 2→0 | 3 | **无 route** | 0 | SELECT |
+| mac | 5>14 | P | 2→2 | 2 | **4**（w=1） | 0 | CMERGE |
+| mac | 5>16 | P | 2→2 | 1 | 0 | 0 | CMERGE |
+| mac | 5>20019 | P | 2→3 | 2 | 1 | 1 | STOREB |
+| fir | 13>14 / 13>20 / 2>15 / 2>20018 | P | 0→2 / 1→2 | 1/0/1/3 | 0 | 0 | CMERGE/STOREB |
+| fir | 5>12 / 12>8 | **PS** | 2→1 / 1→0 | 1 | 0 | 1 | LOAD/STORE |
+| conv2 | 13>14 / 13>21 / 4>15 / 4>20019 | P | 0→2 / 1→2 | 1/0/1/2 | 0 | 0 | CMERGE/STOREB |
+| trmm | 5>6 / 5>10 / 2>7 / 2>20008 | P | 0→2 / 1→2 | 1/0/1/2 | 0 | 0 | CMERGE/STOREB |
+
+**结论 1：谓词边和普通数据边遵循完全相同的相位规则** `t_dst = (t_src + L_src + d) mod II`，`d ∈ {0,1}`（25 条里 23 条 `d=0`，2 条 `d=1`）。所以"PS 是伪边、不参与相位约束"并不成立——它参与，只是规则相同。
+
+**结论 2：`type="P"` 与 `type="PS"` 不是同一类。** `P` 边在基线里被真实布线（`5>14` 甚至用了 4 个寄存器步、绕了整整一个 II），终点是 `FU0.DP0_P` / `FU0.DP0.P`；`PS` 边在基线里**没有 route**（`8>0` 的 steps=0），因为目标是 SELECT 的谓词，由同 PE 的旁路给出。
+
+**结论 3：我们的路由器行为与基线一致。** `mrrg_router.build_specs` 里 `typ == "PS"` 被跳过（注释写明依据 `PathFinderMapper.cpp:878` 与 routeInfo 的空链），而 `typ == "P"` 正常布线到 `DP0_P`。所以 §10.5 的"PS 未建模导致 mac 挂死"这条归因是错的。
+
+### 11.3 真正的缺口是绝对寄存器延迟
+
+`tools/ilp/wrap_class.py` 换个角度量：`regs` = route 里的寄存器步数，`d = regs % II`，`w = regs // II`。
+
+| kernel | 分组 | regs 分布（写成 d,w:条数） |
+| --- | --- | --- |
+| array_add | PS/nxt=0 | 0,0:4 |
+| array_add | data/nxt=0 | 0,0:12 0,1:1 1,0:4 1,1:1 |
+| array_add | data/nxt=1 | 0,0:1 |
+| mac | data/nxt=0 | 0,0:15 1,0:2 1,1:2 |
+| mac | data/nxt=1 | 0,0:1 1,0:1 |
+| fir | data/nxt=0 | 0,0:11 0,1:2 1,0:5 **3,1:1** |
+| conv2 | data/nxt=0 | 0,0:12 0,1:1 1,0:6 **3,1:1** |
+| trmm | data/nxt=0 | 0,0:3 0,1:1 1,0:2 **3,0:1** |
+
+三点发现：
+
+1. **`w` 与 `nextiter` 没有对应关系**：递推边（`nxt=1`）既有 `w=0` 也有 `w=1`，普通边也两个都有。所以"递推边必须恰好晚一个 II"这条猜想不成立，不能直接当约束加。
+2. **`d` 不止 0/1**：fir/conv2/trmm 各有一条边 `regs=7 → d=3`。也就是说 placement 层的 `d ∈ {0,1}` 模型**比现实更窄**，会排除基线自己在用的解。
+3. 反过来，router 的 `max_wrap` **比发射器能实现的更松**：它允许任意多整圈等待，而 §10 证明"多绕一圈"在 array_add 上是 20 个错值（TREG 停车圈数实验），在 mac 上表现为永不退出。
+
+一句话：**相位（mod II）这一层我们已经建模，缺的是"这一个值在寄存器里等了几拍"这一层**，而它是路由器决定的、发射器会照做的、仿真器会因此改变行为的。
+
+### 11.4 单旋钮实验：想只动 comparator 的相位，失败了（负结果）
+
+mac 挂死解与能终止解的最大结构差异只有 comparator（node 5, CMP）落在 `(0,1,t=1)` 还是 `(1,2,t=2)`，而它的谓词正好喂给 loop-end 的 `STOREB`（node 20019，写哨兵地址）。所以想只挪它的相位：
+
+```
+保留挂死放置，只把 node 5 的 t 依次设为 0/1/2/3 →
+  t=0 refused (rc=1)   t=1 hang (rc=2)   t=2 refused   t=3 refused
+对照（能终止的那份放置，node 5 在 (1,2,*)）→
+  t=0 refused          t=1/t=2/t=3 都终止但 165/2
+```
+
+改一个节点的相位就让整个注入不可布（mapper 的 A\* 得按新相位重布所有边），所以**相位与可布性是耦合的，单点隔离这条路走不通**。这与 array_add 那次"单边隔离"不同：那里换的是路径、放置不动。
+
+### 11.5 新增工具
+
+| 工具 | 作用 |
+| --- | --- |
+| `tools/ilp/ps_edges.py` | 列谓词边的 `d`、hops、regs，并给出 PS/data 的分布直方图 |
+| `tools/ilp/ps_routes.py` | 打印每条谓词边的完整端口序列（看它绕了哪些 PE、几圈） |
+| `tools/ilp/ps_compare.py` | 同一 kernel 多个放置（基线 / 各 ILP 变体）的谓词边并排对比 |
+| `tools/ilp/wrap_class.py` | 按 `(类型, nextiter)` 统计 `d = regs % II`、`w = regs // II` |
+| `tools/ilp/place_diff.py` | 两份放置逐节点 diff，并列出每个 STORE 的谓词来源 |
+| `tools/ilp/knob_phase.py` | 单节点相位扫描（保留其余放置，逐个 `t` 评估） |
+
+### 11.6 下一步
+
+1. **把 `regs` 变成显式约束**：在 `mrrg_router` 里试验两种 wrap 策略——(a) `w == 0` 只允许不跨整圈；(b) `w == nxt`——看能不能在保持基线的可布率同时消掉 array_add 的 1 个残差和 mac 的挂死。这比继续猜"PS 语义"更有据。
+2. 单点隔离改为**成组隔离**：把 comparator 和它喂的 STOREB、以及 comparator 的输入链一起平移相位，而不是只动一个节点。
+3. 若还要定位 mac 的挂死，走 `SIMULATOR=1` + `SIMCAP` 的逐周期流：找出 `CMP` 第一次算出"退出"的那一拍，看 `STOREB` 那拍收到的是哪条谓词。
