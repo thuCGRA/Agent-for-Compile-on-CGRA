@@ -136,7 +136,7 @@ def from_file(prob, path, **kw):
     return sol
 
 
-def ilp(prob, ii=0, spatial=False, time_limit=60.0, hops=4, **kw):
+def ilp(prob, ii=0, spatial=False, time_limit=60.0, hops=4, timeout=300.0, **kw):
     """CP-SAT placement (tools/ilp/ilp_mapper.py)."""
     tmp = tempfile.mkdtemp(prefix="pipe_place_ilp_")
     pins = os.path.join(tmp, "pins.txt")
@@ -147,7 +147,7 @@ def ilp(prob, ii=0, spatial=False, time_limit=60.0, hops=4, **kw):
     if spatial:
         cmd.append("--spatial")
     proc = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True,
-                          timeout=time_limit + 120)
+                          timeout=timeout)
     log = (proc.stdout or "") + (proc.stderr or "")
     if proc.returncode != 0 or not os.path.isfile(pins):
         raise PlacerError("ilp_mapper failed (rc=%d): %s"
