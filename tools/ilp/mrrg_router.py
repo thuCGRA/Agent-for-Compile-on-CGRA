@@ -534,9 +534,12 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
                 if edge_arcs[ei][(u, v)]:
                     _per_reg.setdefault((u[0], u[1], u[3]), []).append(
                         flow[ei][(u, v)])
-            for _vs in _per_reg.values():
-                if len(_vs) >= ii:
-                    model.Add(sum(_vs) <= ii - 1)
+            # REG_HOLD_OFF: native routings do hold a value for a whole II
+            # (5 of 8 simple kernels); the cap is opt-in for experiments only.
+            if os.environ.get("MRRG_REG_HOLD", "0") == "1":
+                for _vs in _per_reg.values():
+                    if len(_vs) >= ii:
+                        model.Add(sum(_vs) <= ii - 1)
         need = (dt - st) % ii
         _wfix = (_wrap_file.get((sp["src"], sp["dst"]))
                  if _wrap_file else None)
@@ -574,6 +577,124 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
     out_pen = [flow[ei][(u, v)] for (ei, (u, v)) in _out_pen_keys
                if (u, v) in flow[ei]]
     _out_term = _out_cost * sum(out_pen) if out_pen else 0
+    # STARTUP_EMIT: start-up alignment and the emitter's inference rules.
+    _se_off = set(x for x in os.environ.get("MRRG_SE_OFF", "").split(",") if x)
+    _se_stat = {"src": 0, "gate": 0, "tree": 0, "bypass": 0, "hold": 0, "thold": 0}
+    if _bal and "src" not in _se_off:
+        _has_in = set(_sp["dst"] for _sp in _all_specs)
+        _srcs = sorted(set(_sp["src"] for _sp in _all_specs) - _has_in)
+        for _s in _srcs[1:]:
+            model.Add(_kv(_s) == _kv(_srcs[0]))
+            _se_stat["src"] += 1
+    if _bal and "gate" not in _se_off:
+        with open(dfg) as _fh:
+            _txt = _fh.read()
+        _bp = {}
+        _starts = list(re.finditer(r"<Node\s+([^>]*)>", _txt))
+        for _i, _m in enumerate(_starts):
+            _im = re.search(r'idx="(\d+)"', _m.group(1))
+            if not _im:
+                continue
+            _end = _starts[_i + 1].start() if _i + 1 < len(_starts) else len(_txt)
+            _bm = re.search(r"<BasePointerName[^>]*>([^<]*)<", _txt[_m.end():_end])
+            _bp[int(_im.group(1))] = _bm.group(1).strip() if _bm else ""
+        _ls_load = [_n for _n in sorted(pins) if _n in nodes_raw
+                    and "LOAD" in nodes_raw[_n].op and _bp.get(_n) == "loopstart"]
+        _ls_store = [_n for _n in sorted(pins) if _n in nodes_raw
+                     and "STORE" in nodes_raw[_n].op and _bp.get(_n) == "loopstart"]
+        if _ls_load and _ls_store:
+            _l, _s = _ls_load[0], _ls_store[0]
+            _gate = (pins[_s][2] + ii * _kv(_s)) - (pins[_l][2] + ii * _kv(_l))
+            model.Add(_gate >= 1)
+            model.Add(_gate <= ii - 1)
+            _se_stat["gate"] += 1
+    _dirs = {"NORTH": "NR", "EAST": "ER", "WEST": "WR", "SOUTH": "SR"}
+    if "tree" not in _se_off:
+        _by_prod = {}
+        for _ei, _sp in enumerate(specs):
+            _by_prod.setdefault(_sp["src"], []).append(_ei)
+        for _p, _eis in sorted(_by_prod.items()):
+            _arc_users = {}
+            for _ei in _eis:
+                for _a, _var in flow[_ei].items():
+                    _arc_users.setdefault(_a, []).append(_var)
+            _into = {}
+            for _a in _arc_users:
+                _into.setdefault(_a[1], []).append(_a)
+            for _v, _arcs_in in _into.items():
+                if len(_arcs_in) < 2:
+                    continue
+                _zs = []
+                for _a in _arcs_in:
+                    _us = _arc_users[_a]
+                    if len(_us) == 1:
+                        _zs.append(_us[0])
+                    else:
+                        _z = model.NewBoolVar("")
+                        for _u in _us:
+                            model.Add(_z >= _u)
+                        _zs.append(_z)
+                model.Add(sum(_zs) <= 1)
+                _se_stat["tree"] += 1
+    for _ei, _sp in enumerate(specs):
+        _p = _sp["src"]
+        for _a, _var in flow[_ei].items():
+            (_ux, _uy, _ut, _up), (_vx, _vy, _vt, _vp) = _a
+            if (_ux, _uy) != (_vx, _vy) or _ut != _vt:
+                continue
+            for _d, _r in _dirs.items():
+                if "bypass" not in _se_off and _up == _d + "_I" and _vp == _d + "_XBARI":
+                    _o = y.get((_p, (_ux, _uy, _ut, _r + "_RI")))
+                    if _o is not None:
+                        model.Add(_var + _o <= 1)
+                        _se_stat["bypass"] += 1
+                elif "hold" not in _se_off and _up == _r + "_RI" and _vp == _r + "_RO":
+                    _o = y.get((_p, (_ux, _uy, _ut, _d + "_I")))
+                    if _o is not None:
+                        model.Add(_var + _o <= 1)
+                        _se_stat["hold"] += 1
+            if "thold" not in _se_off and _up == "TREG_RI" and _vp == "TREG_RO":
+                _o = y.get((_p, (_ux, _uy, _ut, src_name)))
+                if _o is not None:
+                    model.Add(_var + _o <= 1)
+                    _se_stat["thold"] += 1
+    # EMIT2: one crossbar input per producer per PE-cycle, and a bounded drain.
+    if "xsrc" not in _se_off:
+        _xin = {}
+        for (_p, _nd), _yv in y.items():
+            if _nd[3].endswith("_XBARI"):
+                _xin.setdefault((_p, _nd[0], _nd[1], _nd[2]), []).append(_yv)
+        _se_stat["xsrc"] = 0
+        for _vs in _xin.values():
+            if len(_vs) > 1:
+                model.Add(sum(_vs) <= 1)
+                _se_stat["xsrc"] += 1
+    if _bal and "drain" not in _se_off:
+        _drain_max = int(os.environ.get("MRRG_DRAIN_MAX", "14"))
+        with open(dfg) as _fh:
+            _txt2 = _fh.read()
+        _bp2 = {}
+        _st2 = list(re.finditer(r"<Node\s+([^>]*)>", _txt2))
+        for _i, _m in enumerate(_st2):
+            _im = re.search(r'idx="(\d+)"', _m.group(1))
+            if not _im:
+                continue
+            _end = _st2[_i + 1].start() if _i + 1 < len(_st2) else len(_txt2)
+            _bm = re.search(r"<BasePointerName[^>]*>([^<]*)<", _txt2[_m.end():_end])
+            _bp2[int(_im.group(1))] = _bm.group(1).strip() if _bm else ""
+        _le = [_n for _n in sorted(pins) if _n in nodes_raw
+               and "STORE" in nodes_raw[_n].op and _bp2.get(_n) == "loopend"]
+        _ds = [_n for _n in sorted(pins) if _n in nodes_raw
+               and "STORE" in nodes_raw[_n].op
+               and _bp2.get(_n) not in ("loopstart", "loopend")]
+        _se_stat["drain"] = 0
+        if _le:
+            for _d in _ds:
+                model.Add((pins[_d][2] + ii * _kv(_d))
+                          - (pins[_le[0]][2] + ii * _kv(_le[0])) <= _drain_max)
+                _se_stat["drain"] += 1
+    if os.environ.get("MRRG_SE_DEBUG"):
+        print("SEDBG " + " ".join("%s=%d" % _kvp for _kvp in sorted(_se_stat.items())))
     bypass_cost = int(os.environ.get("MRRG_BYPASS_COST", "1000"))
     bypass_f = [flow[ei][(u, v)] for ei in range(len(specs))
                 for (u, v) in edge_arcs[ei] if not edge_arcs[ei][(u, v)]]

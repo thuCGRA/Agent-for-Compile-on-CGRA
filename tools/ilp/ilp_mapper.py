@@ -542,6 +542,26 @@ def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
                 model.Add(ph_var[v] - ph_var[n.idx] - _lv - d
                           + ii * (k_var[v] - k_var[n.idx] + nextiter - _wv) == 0)
 
+    # PLACE_STARTUP: sources fire in the first period; the loop gate closes
+    # within one II.  See tools/ilp/patch_place_startup.py.
+    if _bal and __import__("os").environ.get("ILP_STARTUP", "1") != "0":
+        _has_in = set()
+        for _n in nodes.values():
+            for (_v, _ni, _npb, _ty) in _n.outs:
+                if _v in nodes and _ty != "PS":
+                    _has_in.add(_v)
+        _srcs = sorted(_i for _i in nodes if _i not in _has_in)
+        for _s in _srcs:
+            model.Add(k_var[_s] == 0)
+        _ld = [_i for _i in sorted(nodes) if (nodes[_i].bp or "") == "loopstart"
+               and "LOAD" in nodes[_i].op]
+        _st = [_i for _i in sorted(nodes) if (nodes[_i].bp or "") == "loopstart"
+               and "STORE" in nodes[_i].op]
+        if _ld and _st:
+            _gate = (ph_var[_st[0]] + ii * k_var[_st[0]]) - (ph_var[_ld[0]] + ii * k_var[_ld[0]])
+            model.Add(_gate >= 1)
+            model.Add(_gate <= ii - 1)
+
     # Wire pressure first (hops), then route cycles -- both are proxies for how
     # hard this placement will be for the real router.
     terms = [10 * h for h in hop_vars] + [d for d in delay_vars]

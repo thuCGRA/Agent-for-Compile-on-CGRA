@@ -1083,3 +1083,113 @@ t_v − t_u − L − d + II * (k_v − k_u + nextiter − w) == 0
 
 结果文件：`runs/place_route_bal3/{summary,attempts}.csv`；对比脚本
 `tools/pipe/compare_summaries.py <before.csv> <after.csv>`。
+
+## 17. 发射器与启动规则：让 ILP 布线的解真的能跑（2026-12-02）
+
+§16 的结论是"绝对调度必要但不充分"：平衡、每拍 ≤4 跳、简单路径都满足，换一条等延迟的路径仍然出错。
+这一节找到了剩下的规则。它们都不在 `arch.json` 里，而在发射器 `printHyCUBEBinary` 和仿真器的
+启动/收尾逻辑里。
+
+### 17.1 先放宽时间：20 分钟上限（`runs/long20`）
+
+30 s 上限下 MRRG 几乎全是 UNKNOWN，无法区分"无解"和"没算完"。`tools/pipe/long_solve.py`
+把每次求解放到 1200 s、4 worker，`tools/ilp/progress.py` 记录每个 incumbent 的时间、目标值和下界。
+机器同时被另一位用户的 24 个满载进程占用，CPU 份额只有 0.23–0.55，下面的墙钟时间都偏慢。
+
+| 规模 | MRRG 首个可行解 | 20 分钟内 |
+|---|---|---|
+| 11–18 节点（trmm、sum） | 1–2 分钟 | 证明最优（71–160 s） |
+| 20–21 节点（array_add、fir） | 2–5 分钟 | 自由并行搜索证明最优（849 s、909 s）；确定性搜索没收敛 |
+| 22–34 节点 | 3–13 分钟 | 只有可行解，gap 47–99% |
+| 49–62 节点（gemm、microspeech_4、microspeech_2） | 无 | 一个可行解都没有 |
+
+CP-SAT 放置：≤22 节点 23–749 s 证明最优；24–62 节点 20 分钟内只有可行解（首解 27–150 s）。
+gap 被目标函数里 1e6 级的惩罚项放大，只能粗看。
+
+关键是仿真结果：48 行里 PASS 的只有 trmm、fir（两种放置）、sum（CP-SAT→MRRG）、
+conv2（CP-SAT→A\*）、gemm_w1（PathFinder→MRRG）。**array_add 证明了最优仍然撞 SELECT 断言**，
+所以问题不在求解时间，在模型。完整数据 `cgra_long_solve_20min.csv`（48 行）。
+
+### 17.2 同 PE 边少写一步（`tools/sol/portpath.py`，`DP_STEP`）
+
+sum 的 OPTIMAL 布线被"拒绝"并不是布线错：mapper 已经 `INJECT: placed 18 node(s), routed 22 edge(s)`，
+随后发射器在找 `FU0.DP0.I2` 的来源时 `assert(false)`。那条边 `13>8` 是跨迭代的同 PE 边，
+我们的折叠把它写成一个裸 sink；native 的 routeInfo 写的是两步 `FU0.DP0.T FU0.DP0.I2`。
+只给这一条边补上 `FU0.DP0.T` → 87/0。给所有同 PE 边都补，10 个 PASS 的 native 结论不变。
+
+现在同 PE 边的规范形是 `FU0.DP0.T` + sink 两步，`validate_collapse` 只允许"同槽整段 → 规范两步"，
+`latency_audit` 的 self-test 相应更新。
+
+### 17.3 发射器按节点身份推断配置位
+
+发射器看不到路由。每个端口只记**最后一个**落在它上面的 DFG 节点和**一个** latency，
+所有配置位都由"节点相等"推断：
+
+| 配置位 | 判据 |
+|---|---|
+| `treg_we` | `TREG_RO.node == FU0.DP0_T.node` |
+| `<dir>_reg_we` | `<R>_RO.node == <DIR>_I.node`（R = NR/ER/WR/SR） |
+| `<dir>_reg_bypass` | `<DIR>_I.node == <DIR>_XBARI.node` 且 lat 相等；此时若 `<R>_RI` 上是同一节点则 `assert` |
+| 输出 mux / 操作数 | 依次比 NORTH、EAST、WEST、SOUTH 的 `_XBARI`、`TREG_RI`、`FU0.DP0_T`，取第一个相等的；都不等则 `source not found` + `assert(false)` |
+
+由此得到路由必须满足、而 MRRG 图本身不表达的规则。`tools/ilp/emit_rules.py` 逐条统计：
+
+| 规则 | 含义 | 违反的后果 |
+|---|---|---|
+| U | 同一生产者在同一 (PE, 相位, 端口) 只能以一种延迟到达 | 一根线上叠了两个迭代 |
+| H | 方向寄存器正在保持某生产者时，该方向输入口同相位不能也是它 | 寄存器被重写 |
+| T | TREG 正在保持某生产者时，FU 输出同相位不能也是它 | TREG 被重写 |
+| B | 值从 `<DIR>_I` 直通进 `<DIR>_XBARI` 时，该方向寄存器读侧不能挂着同一生产者 | 发射器断言 |
+| xsrc | 同一生产者同一相位在一个 PE 的四个 `_XBARI` 上最多出现一次 | mux 选错来源，可能连成组合环 |
+
+**15 个 native 映射对 U/H/T/B 全部 0 违反**。20 分钟长跑的 22 份 router 输出里 7 份违反，
+并且与发射器自己打印的冲突一一对上（例：mac `pe=PE_MEM_X0_Y3-T2 dir=north node=12 in_lat=2 reg_lat=6`，
+两份拷贝正好差一个 II）。
+
+xsrc 是用逐边替换找到的（`tools/ilp/edge_swap.py`：同一放置下把 router 的每条边单独换进 native 再仿真）。
+mac 的边 `10>11`，延迟和端点都与 native 相同：
+
+```
+0,1,2:EAST_XBARI -> NORTH_O -> 0,0,2:SOUTH_XBARI -> SOUTH_O -> 0,1,2:NORTH_XBARI -> FU0.DP0.I2
+```
+
+值在 (0,1) 同一拍出现在 EAST 和 NORTH 两个交叉开关输入上。发射器先比 NORTH，于是把 `NORTH_O`
+接到 `NORTH_XBARI`，而 `NORTH_XBARI` 的值来自 (0,0)，(0,0) 的值又来自这个 `NORTH_O`：一个组合环，
+值永远到不了，结果 165/2。只换这一条边进 native 就能复现这两个错值。
+
+### 17.4 启动与收尾
+
+静态调度没有握手，循环靠三个特殊节点驱动：`LOADB loopstart` 开门，`STOREB loopstart` 关门，
+`STOREB loopend` 让仿真器停。§16 的平衡约束只确定了 `k(n)` 的相对值，对这三件事没有约束：
+
+| 规则 | 含义 | native 的取值 | 违反的后果 |
+|---|---|---|---|
+| src | 没有数据输入的节点（常量、`LOADB loopstart`）`k` 全部相等 | 15 个 native 全是 0 | 消费者等的是源节点的"第 −1 次迭代"，首迭代错位 |
+| gate | `1 <= T(STOREB loopstart) − T(LOADB loopstart) <= II−1` | 2（gemm_w1 是 3） | ≥II 时循环被进入两次，SELECT 两个操作数同时有效 → 断言 |
+| drain | `T(数据 STORE) − T(STOREB loopend) <= 14` | 简单 kernel ≤10 | 仿真器在 loopend 落地后只再跑 20 拍，更晚的 STORE 不会发生 |
+
+`tools/ilp/startup_check.py` 与 `sched_check.py` 给出这些量。两条旁证：
+
+- native 里 gate ≥ II 的只有 microspeech_1（7，II=4）和 microspeech_4（9，II=8），
+  恰好是 native 自己就撞 SELECT 断言的两个。
+- array_add 的一份解 242/1，错的是 `C[19]`（最后一个元素没写）。它的 `T(STORE C)` 比 native 晚 16 拍。
+  把仿真器的尾声从 20 拍改成 40 拍，同一份 bin 变成 243/0。
+
+### 17.5 一条我们自己加错的约束：REG_HOLD
+
+§16.2 加过一条"同一个 net 在同一物理寄存器上的寄存器弧 ≤ II−1"。当时只在 array_add 上做了
+`MRRG_PIN_SOL` 自检。这次对 8 个 kernel 都做，结果 fir、conv2、mac、array_cond、gemm_w1 的
+native 路由被模型判 INFEASIBLE，而且新规则全关也一样。逐个关旧约束，只有 `MRRG_BALANCE=0` 能恢复，
+根因就是这一条：这 5 个 kernel 的 native 里都有一个值在同一寄存器里停满整个 II（4 步）。
+
+所以提交 `38a55b9` 之后这 5 个 kernel 的 MRRG 结果，都是在排除了真解的模型上跑出来的。
+现在 REG_HOLD 改为 `MRRG_REG_HOLD=1` 才启用。
+
+教训与 §8 的两个 bug 相同：**每加一条约束，都要把全部参考解钉进模型自检一遍**。
+现在 8 个 native 路由在"全部规则开"和"逐条关"下都是 OPTIMAL。
+
+### 17.6 已否定的假设：注入帧缺绝对时刻
+
+曾怀疑注入模式下节点的 latency 是相位而不是绝对时刻 `T(n)`，导致多扇出主干被盖上不一致的 latency。
+给 pin 文件加第 5 列绝对 latency（`tools/pins/patch_pin_lat.py`，未合入）后，7 个 native 和 15 份长跑解，
+两种写法的判定完全相同。假设不成立，C++ 改动已撤回。

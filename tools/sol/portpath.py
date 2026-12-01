@@ -9,38 +9,57 @@ re-deriving register wraps from a modulo-II sequence.
 Keeping this logic here matters: every writer (baseline routeInfo, mrrg routes,
 canonical Solution) must encode time in exactly the same way.
 """
+import re
+
+
+
+_SINK_RE = re.compile(r"^(FU\d+\.DP\d+)[._](I1|I2|P)$")
+
+
+def dp_output_of(sink_step):
+    """The datapath output step in front of a same-PE sink, or None."""
+    m = _SINK_RE.match(str(sink_step[3]))
+    if not m:
+        return None
+    return type(sink_step)((sink_step[0], sink_step[1], sink_step[2], m.group(1) + ".T"))
+
+
+def canonical_same_pe(sink_step):
+    """A same-PE edge in canonical form: datapath output, then the operand."""
+    # DP_STEP: the emitter needs FU0.DP0.T stamped with the arrival latency
+    out = dp_output_of(sink_step)
+    return [sink_step] if out is None else [out, sink_step]
 
 
 def validate_collapse(before, after):
     """Prove that collapsing only removed same-PE, same-phase steps.
 
-    The only legal reduction is the full walk -> its final sink, and only when
-    every removed step has the same ``(x, y, phase)`` as that sink.  In
-    particular, deleting a repeated port name is *not* legal: ``TREG_RO`` and
-    ``TREG_RI`` on opposite sides of an II boundary carry different cycles.
+    The only legal rewrite is a walk that stays in one ``(x, y, phase)`` ->
+    its canonical same-PE form (datapath output + sink).  In particular,
+    deleting a repeated port name is *not* legal: ``TREG_RO`` and ``TREG_RI``
+    on opposite sides of an II boundary carry different cycles.
     """
     before = list(before)
     after = list(after)
-    if len(after) == len(before):
-        if after != before:
-            raise ValueError("port-path collapse changed steps without reducing them")
+    if after == before:
         return after
-    if not before or len(after) != 1 or after[0] != before[-1]:
-        raise ValueError("illegal port-path collapse: only a full same-slot walk "
-                         "may fold to its final sink")
+    if not before:
+        raise ValueError("illegal port-path collapse: empty path")
     slots = {(int(st[0]), int(st[1]), int(st[2])) for st in before}
     if len(slots) != 1:
         raise ValueError("illegal port-path collapse across PE/phase boundaries: %s"
                          % sorted(slots))
+    if after != canonical_same_pe(before[-1]):
+        raise ValueError("illegal port-path collapse: only a full same-slot walk "
+                         "may fold to its datapath output and final sink")
     return after
 
 
 def collapse_single_pe(steps):
-    """Fold a same-PE/same-phase walk to its sink, with an invariant check."""
+    """Rewrite a same-PE/same-phase walk canonically, with an invariant check."""
     steps = list(steps)
-    if len(steps) > 1 and len({(int(st[0]), int(st[1]), int(st[2]))
-                               for st in steps}) == 1:
-        folded = [steps[-1]]
+    if steps and len({(int(st[0]), int(st[1]), int(st[2])) for st in steps}) == 1:
+        folded = canonical_same_pe(steps[-1])
     else:
         folded = steps
     return validate_collapse(steps, folded)

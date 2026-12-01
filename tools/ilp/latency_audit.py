@@ -301,7 +301,9 @@ def self_test():
     same_slot = [(1, 2, 2, "FU0.DP0_T"), (1, 2, 2, "EAST_O"),
                  (1, 2, 2, "FU0.DP0.I1")]
     folded = portpath.collapse_single_pe(same_slot)
-    assert folded == [same_slot[-1]]
+    # DP_STEP: a same-PE edge keeps the datapath output step, because the
+    # emitter needs it to find the operand source of a loop-carried edge.
+    assert folded == [(1, 2, 2, "FU0.DP0.T"), same_slot[-1]], folded
     unchanged = portpath.collapse_single_pe(wrap)
     assert unchanged == wrap
 
