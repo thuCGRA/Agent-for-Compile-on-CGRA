@@ -581,11 +581,35 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
     _se_off = set(x for x in os.environ.get("MRRG_SE_OFF", "").split(",") if x)
     _se_stat = {"src": 0, "gate": 0, "tree": 0, "bypass": 0, "hold": 0, "thold": 0}
     if _bal and "src" not in _se_off:
+        # START_PHASE: no source may start later than LOADB loopstart; phase
+        # II-1 fires one period early.  See tools/ilp/patch_start_phase.py.
         _has_in = set(_sp["dst"] for _sp in _all_specs)
         _srcs = sorted(set(_sp["src"] for _sp in _all_specs) - _has_in)
-        for _s in _srcs[1:]:
-            model.Add(_kv(_s) == _kv(_srcs[0]))
-            _se_stat["src"] += 1
+        with open(dfg) as _fh:
+            _txt0 = _fh.read()
+        _bp0 = {}
+        _st0 = list(re.finditer(r"<Node\s+([^>]*)>", _txt0))
+        for _i, _m in enumerate(_st0):
+            _im = re.search(r'idx="(\d+)"', _m.group(1))
+            if not _im:
+                continue
+            _end = _st0[_i + 1].start() if _i + 1 < len(_st0) else len(_txt0)
+            _bm = re.search(r"<BasePointerName[^>]*>([^<]*)<", _txt0[_m.end():_end])
+            _bp0[int(_im.group(1))] = _bm.group(1).strip() if _bm else ""
+        _l0 = [_n for _n in _srcs if _n in nodes_raw and "LOAD" in nodes_raw[_n].op
+               and _bp0.get(_n) == "loopstart"]
+
+        def _early(_n):
+            return 1 if pins[_n][2] == ii - 1 else 0
+        if _l0:
+            for _s in _srcs:
+                if _s != _l0[0]:
+                    model.Add(_kv(_s) + _early(_s) >= _kv(_l0[0]) + _early(_l0[0]))
+                    _se_stat["src"] += 1
+        else:
+            for _s in _srcs[1:]:
+                model.Add(_kv(_s) == _kv(_srcs[0]))
+                _se_stat["src"] += 1
     if _bal and "gate" not in _se_off:
         with open(dfg) as _fh:
             _txt = _fh.read()

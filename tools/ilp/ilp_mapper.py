@@ -551,8 +551,24 @@ def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
                 if _v in nodes and _ty != "PS":
                     _has_in.add(_v)
         _srcs = sorted(_i for _i in nodes if _i not in _has_in)
-        for _s in _srcs:
-            model.Add(k_var[_s] == 0)
+        # START_PHASE: no source may start later than LOADB loopstart; phase
+        # II-1 fires one period early.  See tools/ilp/patch_start_phase.py.
+        _ld0 = [_i for _i in _srcs if (nodes[_i].bp or "") == "loopstart"
+                and "LOAD" in nodes[_i].op]
+        if _ld0:
+            _early = {}
+            for _s in _srcs:
+                _b = model.NewBoolVar("early_%d" % _s)
+                model.Add(ph_var[_s] == ii - 1).OnlyEnforceIf(_b)
+                model.Add(ph_var[_s] != ii - 1).OnlyEnforceIf(_b.Not())
+                _early[_s] = _b
+            model.Add(k_var[_ld0[0]] == 1)
+            for _s in _srcs:
+                if _s != _ld0[0]:
+                    model.Add(k_var[_s] + _early[_s] >= 1 + _early[_ld0[0]])
+        else:
+            for _s in _srcs:
+                model.Add(k_var[_s] == 0)
         _ld = [_i for _i in sorted(nodes) if (nodes[_i].bp or "") == "loopstart"
                and "LOAD" in nodes[_i].op]
         _st = [_i for _i in sorted(nodes) if (nodes[_i].bp or "") == "loopstart"

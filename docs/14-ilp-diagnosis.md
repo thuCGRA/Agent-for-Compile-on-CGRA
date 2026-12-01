@@ -1193,3 +1193,87 @@ native 路由被模型判 INFEASIBLE，而且新规则全关也一样。逐个�
 曾怀疑注入模式下节点的 latency 是相位而不是绝对时刻 `T(n)`，导致多扇出主干被盖上不一致的 latency。
 给 pin 文件加第 5 列绝对 latency（`tools/pins/patch_pin_lat.py`，未合入）后，7 个 native 和 15 份长跑解，
 两种写法的判定完全相同。假设不成立，C++ 改动已撤回。
+
+### 17.7 起始相位：仿真器的第一个周期从相位 II−1 开始
+
+17.4 的 `src` 规则（"所有源节点的 k 相等"）是错的，两头都错。加上它以后，CP-SAT 放置 → MRRG 布线在
+sum、array_add、conv2 上仍然撞 `CGRATile.cpp:184` 的 `!(I1isvalid && I2isvalid)`，而且三者都已证明最优。
+
+**仿真器事实。** 相位 t 的节点在 `PC = (t+2) mod II`（取 1..II）执行，运行从 PC=1 开始，所以首次执行的顺序是
+t = II−1, 0, 1, …, II−2。放在相位 II−1 的源节点比 `T = t + II·k` 所示早一整个周期启动。
+
+**conv2 的逐周期证据**（CP-SAT 放置：`LOADB loopstart` 在 t3，`STOREB loopstart` 在 t1，它的常量在 t2）：
+
+| kII | 发生了什么 |
+| --- | --- |
+| 1 | `LOADB loopstart` 读到 1（相位 3 最先执行） |
+| 3 | `STOREB loopstart` 谓词已到，但数据操作数无效（常量在 kII=4 才首次发出），不执行 |
+| 5 | `LOADB loopstart` **再次读到 1**，循环被进入第二次 |
+| 7 | `STOREB loopstart` 才写入 0 |
+| 9 | SELECT 的 I1（第二次进入）与 I2（回边）同时有效，断言 |
+
+native conv2 的 `LOADB loopstart` 在 t0（kII=2 首发），`STOREB` 在 kII=4 就写入 0，循环只进一次。
+8 个简单算子的 native 映射里 `LOADB loopstart` 全部在 `(0,2,t0)`。
+
+**修正后的规则。** 令 `e(s) = −k(s) − [t(s) = II−1]` 为源节点 s 首次发射所在的迭代。任何源都不得晚于
+`LOADB loopstart` 启动：
+
+```
+k(s) + [t(s) = II−1]  >=  k(L) + [t(L) = II−1]        对每个源节点 s
+```
+
+早启动无害（源节点没有输入，只是重复同一个值）。旧规则误拒了 fir 一份能通过的路由（常量早三个周期），
+又放过了上面三个放置。
+
+- 布线器：`tools/ilp/patch_start_phase.py`，`MRRG_SE_OFF=src` 可关；找不到 `LOADB loopstart` 时退回旧规则。
+- 放置器：同一个补丁，`k(L) = 1`，每个源一个 `early` 布尔；`ILP_STARTUP=0` 可关。
+- 检查器：`tools/ilp/realtime_check.py`，按上式算 `real gate = [T(S)+II·e(S)] − [T(L)+II·e(L)]`，
+  不在 `[1, II−1]` 内报 `DOUBLE`。15 个 native 里只有 microspeech_1（7）和 microspeech_4（9）是 `DOUBLE`，
+  正是 native 自己就断言的两个。trmm 只比对 5 个值，`DOUBLE` 也能通过，不能当证据。
+
+### 17.8 结果：8 个简单算子，CP-SAT 放置 + MRRG 布线
+
+`runs/se3`，每求解 900 s 上限、4 worker、`CP_SAT_SEED=0`，II 固定为 native 的 II=4。机器被他人占用，
+CPU 份额 0.20–0.70，墙钟时间偏慢。
+
+| 算子（节点） | CP-SAT 放置 | MRRG 布线 | 放置 + MRRG | 同一放置交给 A\* |
+| --- | --- | --- | --- | --- |
+| trmm（11） | 最优，35 s | 最优，47 s | 5/0 通过 | 5/0 通过 |
+| sum（18） | 最优，455 s | 最优，244 s | 87/0 通过 | 86/1 |
+| array_add（20） | 最优，98 s | 最优，153 s | 243/0 通过 | 223/20 |
+| fir（21） | 最优，172 s | 最优，132 s | 391/0 通过 | 391/0 通过 |
+| conv2（22） | 最优，174 s | 最优，151 s | 163/0 通过 | 153/10 |
+| mac（22） | 最优，883 s | 最优，130 s | 167/0 通过 | 165/2 |
+| array_cond（25） | 可行（差距 19.4%），900 s | 最优，621 s | 243/0 通过 | 223/20 |
+| gemm_w1（26） | 最优，831 s | 最优，123 s | 783/0 通过 | mapper 拒绝 |
+
+- 8 份解用 `tools/sol/evaluate.py` 独立重评，8/8 通过；`emit_rules` 0 份违规；全部平衡。
+- 同一放置交给 mapper 的 A\* 只过 2/8，所以差别在布线器，不在放置。
+- 加规则之前同一流程（`runs/se2`）是 4/8，20 分钟长跑（17.1）是 3/8。
+- 这是单次运行的结果（一个种子，并行搜索不确定），没有做多种子重复。
+- native 放置 → MRRG（`runs/se1`、`runs/se2`）：7 个在 900 s 内通过，array_cond 用了 2401 s 才出可行解并通过。
+
+回归：`latency_audit --check --sim` 5/5；`scripts/eval.sh` 8 个算子 × L2/L0 = 16/16；
+8 个 native 路由钉进模型后全部规则打开仍是 OPTIMAL。
+
+### 17.9 与 CGRA-ME ILP 的对应，以及还差什么
+
+| 我们的规则 | CGRA-ME `ILPMapper` 的对应约束 | 说明 |
+| --- | --- | --- |
+| 每个端口每拍一个生产者（`MRRG_CAP=1`） | RouteExclusivity | 相同 |
+| `tree`：每生产者每节点至多一条入弧 | MuxExclusivity | 相同 |
+| BALANCE：`regs = T(v) − T(u) − L(u) + nextiter·II` | LinePathBalance / CyclePathBalance | 相同的想法，我们用整数势 `k` 表达 |
+| 放置：每节点一个槽、每槽一个节点、算子支持 | OpsMustBeMapped / FunctionUnitExclusivity / OpSupported | 相同 |
+| 每拍最多 4 跳组合直通 | 无 | CGRA-ME 的 HyCUBE 模型每跳至少 1 拍（`LOWER_BOUND_NETWORK_LATENCY ≥ 1`） |
+| `hold` / `thold` / `bypass` / `xsrc` | 无 | Morpher 发射器按"端口上的节点身份"推断配置位才需要 |
+| `src` / `gate` / `drain` | 无 | Morpher 的 loopstart/loopend 哨兵协议才需要 |
+
+CGRA-ME 是单体 ILP，放置和布线一起解；我们是两阶段，放置器看不到端口。目前靠放置器里的平衡和起始相位约束
+让两阶段对得上，没有反馈回路（布线不可行时不会回头改放置）。
+
+还差的：
+
+- 求解时间是分钟级，26 节点以内 2–15 分钟；49 节点以上 20 分钟内布线无解。
+- II 是照抄 native 的，没有验证 ILP 能否做到更小的 II，也没有从 MII 起搜索。
+- hpcg、mults1、microspeech_1/2/4 的 native 映射自己就不通过，没有纳入。
+- 规则是从 15 个 native 映射和失败样本里归纳的，不是从 RTL 推出来的；通过只说明对这 8 个算子够用。
