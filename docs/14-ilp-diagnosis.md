@@ -566,3 +566,72 @@ mac 挂死解与能终止解的最大结构差异只有 comparator（node 5, CMP
 1. **把 `regs` 变成显式约束**：在 `mrrg_router` 里试验两种 wrap 策略——(a) `w == 0` 只允许不跨整圈；(b) `w == nxt`——看能不能在保持基线的可布率同时消掉 array_add 的 1 个残差和 mac 的挂死。这比继续猜"PS 语义"更有据。
 2. 单点隔离改为**成组隔离**：把 comparator 和它喂的 STOREB、以及 comparator 的输入链一起平移相位，而不是只动一个节点。
 3. 若还要定位 mac 的挂死，走 `SIMULATOR=1` + `SIMCAP` 的逐周期流：找出 `CMP` 第一次算出"退出"的那一拍，看 `STOREB` 那拍收到的是哪条谓词。
+
+## 12. Wrap 策略实验：禁止绕圈不是答案（§11.6 的第一项）
+
+§11 的结论是"缺的是绝对寄存器延迟（`w = regs // II`）这一层"。于是最直接的假设是：我们的路由器绕了基线不绕的整圈，把它禁掉就好了。实验否掉了这个假设。
+
+### 12.1 加了三个策略
+
+`tools/ilp/patch_wrap_policy.py`（marker `# WRAP_POLICY:`）在 `mrrg_router.solve` 已有的 `wv`（整圈等待数）上加一行：
+
+| `MRRG_WRAP_POLICY` | 约束 | 含义 |
+| --- | --- | --- |
+| `free`（默认） | `wv ∈ [0, max_wrap]` | 现状 |
+| `zero` | `wv == 0` | 值永远不跨 II 边界 |
+| `nxt` | `wv == nextiter` | 只有递推边可以晚一个 II |
+
+`build_specs` 现在把 `nextiter` 带进 spec（原来丢掉了）。
+
+### 12.2 三个策略 × 五个基线的放置（`tools/pipe/run.py --placer baseline --router mrrg`）
+
+| kernel | free | zero | nxt |
+| --- | --- | --- | --- |
+| array_add | 拒绝（`edge 0→14 uses 4 reg > II-1`） | **INFEASIBLE** | INFEASIBLE |
+| trmm | 拒绝（`edge 2→7 uses 4 reg`） | **PASS 5/0** | 拒绝（`edge 7→0 uses 4 reg`） |
+| mac | 拒绝（`edge 12→13 uses 4 reg`） | **INFEASIBLE** | INFEASIBLE |
+| fir | 拒绝（`edge 10→11 uses 5 reg`） | **INFEASIBLE** | INFEASIBLE |
+| conv2 | INFEASIBLE（CAP=1） | INFEASIBLE | INFEASIBLE |
+
+第一列那些"拒绝"是 `tools/pipe/routing.py` 的保护：`regs > II-1` 时不把解交出去（提示 `--allow-long`）。
+
+**结论 1：`w == 0` 让 4/5 个基线放置直接不可布。** 也就是说这些放置**必须**有整圈等待才布得通——"禁止绕圈"不是修复方向，绕圈是必要的。
+
+**结论 2：`w == nextiter` 更糟**（4/5 INFEASIBLE，trmm 也不行）。§11.3 已经量到基线的 `w` 与 `nextiter` 无关，这里得到同样的结论。
+
+**结论 3：唯一跨策略都 PASS 的是 trmm**（11 个节点、12 条边），它的放置近乎全在一列，属于特例。
+
+### 12.3 放开保护再看一遍（`--allow-long`）
+
+| kernel | 结果 |
+| --- | --- |
+| trmm | **PASS 5/0** |
+| array_add | `mapper refused the placement`（端口链回放被拒） |
+| mac | `mrrg_router UNKNOWN`（30 s 超时） |
+| fir | **hang**（`SIMCAP: cycle cap 200000`） |
+| conv2 | INFEASIBLE |
+
+这说明 `free` + 长边时，路由器给出的东西**发射器根本接不住**：要么端口链被判非法（array_add），要么发出来的机器码永不退出（fir）。所以"放开限制"不是解法，只是把拒绝点从路由器挪到了仿真器。
+
+### 12.4 真正的结论
+
+`regs > II-1` 这个保护不是保守，而是**在替发射器说话**：`--port-path` 回放依赖逐步的周期差，而我们的 `routes.json` 里那条"绕了一圈"的路径，`buildPath` 重建出来的绝对延迟与路由器以为的不一致。两边对"一个 wrap 意味着什么"没有共同定义：
+
+- 路由器：`sum(regs) = need + w·II`，只要 mod II 对上就行，`w` 是自由的；
+- 发射器：按端口链逐步推周期，`w` 是从路径里**推出来**的，不是被指定的。
+
+这把问题从"placement 该加什么约束"变成了"**router 与 emitter 之间缺一次 latency 审计**"：把路由器对每条边预测的绝对延迟（`need + w·II`）与从端口链回放推出来的绝对延迟逐边比，不一致的边就是 bug 的位置。这比继续在放置层调参数更接近根因。
+
+### 12.5 复现
+
+```bash
+export CP_SAT_THREADS=1 CP_SAT_SEED=0
+for pol in free zero nxt; do
+  for k in array_add trmm mac fir conv2; do
+    MRRG_WRAP_POLICY=$pol .venv/bin/python tools/pipe/run.py \
+        --kernel out/$k --placer baseline --router mrrg --ii 0 \
+        --time-limit 30 --max-wrap 2 --timeout-map 120 --timeout-sim 60
+  done
+done
+```
+加 `--allow-long` 得到 §12.3 那张表。

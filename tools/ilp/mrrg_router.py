@@ -174,6 +174,7 @@ def build_specs(nodes, arch, pins, ii):
                 "dst_port": (qx, qy, dst_t),
                 "operand": typ if typ in ("I1", "I2", "P") else "I1",
                 "min_hops": abs(px - qx) + abs(py - qy),
+                "nextiter": nextiter,
             })
     return specs
 
@@ -391,6 +392,14 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
             if max_wrap > 0:
                 wv = model.NewIntVar(0, max_wrap, "w_%d" % ei)
                 model.Add(sum(regs_here) == need + wv * ii)
+                # WRAP_POLICY: how many whole II periods a value may spend in
+                # registers.  The reference does use w > 0 (measured), so "free"
+                # is the honest default; the other two are experiments.
+                _pol = os.environ.get("MRRG_WRAP_POLICY", "free")
+                if _pol == "zero":
+                    model.Add(wv == 0)
+                elif _pol == "nxt":
+                    model.Add(wv == int(sp.get("nextiter") or 0))
             else:
                 model.Add(sum(regs_here) == need)
         elif need != 0:
