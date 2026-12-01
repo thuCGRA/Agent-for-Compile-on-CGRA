@@ -1050,3 +1050,36 @@ t_v − t_u − L − d + II * (k_v − k_u + nextiter − w) == 0
 另一个实际问题是求解时间：加上这些约束后，array_add 全自由布线 8 线程 87 s
 才出第一个可行解，求最优 150 s 不出解。冻结 + 局部修复（放开 ≤8 条边）是 21 s
 以内。
+
+### 16.6 全量矩阵：加约束前后（15 个 4×4 kernel × 7 种方法）
+
+对照是上一轮矩阵（提交 `bd0dd1f`，每个求解器 20 s）。本轮每个求解器 30 s、
+布线器 8 线程，其余相同（最多两次 II 尝试，`CP_SAT_SEED=0`、`SA_SEED=0`），
+布线器与放置器都带上了本节的约束。时间上限放宽了，所以下面“变慢”的结论
+是保守的。通过数：
+
+| 方法 | 之前 | 之后 |
+| --- | --- | --- |
+| native（参考解回放） | 10/15 | 10/15 |
+| PathFinder + PathFinder | 3/15 | 3/15 |
+| PathFinder + MRRG | 1/15 | 1/15 |
+| SA + PathFinder | 3/15 | 3/15 |
+| SA + MRRG | 2/15 | 1/15 |
+| CP-SAT + PathFinder | 1/15 | **4/15** |
+| CP-SAT + MRRG | 2/15 | 2/15 |
+
+读法：
+
+1. 放置器一侧的约束有效。`CP-SAT + PathFinder` 新增 sum（86/1 → 87/0）、
+   fir（hang → II=5 391/0）、gemm_w1（hang → II=5 783/0）。
+2. 布线器一侧在 30 s 内没有收益。MRRG 三列里原来的 `INFEASIBLE` 几乎全部变成
+   `UNKNOWN`（超时），原来给出错值的格子（sum 86/1、array_add 223/20）现在不出
+   解；`SA + MRRG` 的 fir 从通过变成超时。也就是说约束把错解挡掉了，但模型变慢
+   到 30 s 内找不到解。trmm（12 条边）16–23 s，是目前 30 s 内能解的上限。
+3. 49 个节点以上（gemm、microspeech_4）带约束的 CP-SAT 放置 45 s 内不出解，
+   之前能出（但 mapper 不接受）。
+4. `PF+PF` 与 `SA+PF` 不经过我们的求解器，数值不变，可作为这一轮没有其它变动的
+   对照。
+
+结果文件：`runs/place_route_bal3/{summary,attempts}.csv`；对比脚本
+`tools/pipe/compare_summaries.py <before.csv> <after.csv>`。
