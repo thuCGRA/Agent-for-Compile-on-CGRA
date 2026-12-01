@@ -1,19 +1,15 @@
 #!/usr/bin/env python3
-"""Latency audit: does the router's predicted delay survive the emitter?
+"""Audit the absolute-cycle port path against the emitter's own timeline.
 
-The router plans `sum(regs) = need + w*II` cycles of register delay for an edge.
-The emitter does not read that number: it rebuilds absolute cycles step by step
-from the port path, so a wrap that the router "declared" only exists if the port
-sequence really crosses an II boundary in the right place.
+Port-path v2 carries ``x y phase cycle port`` for every step, so the mapper no
+longer has to infer register wraps from a modulo-II sequence.  This tool still
+compares the router's ``regs`` summary with the cycles the emitter reports under
+``INJECTDBG=1``: the file is now explicit, and this is the regression that keeps
+the writer, collapse rule and C++ replay from drifting apart.
 
-This tool closes the loop for one kernel and one placement:
-
-    placement --(mrrg_router)--> routes.json --(routes_to_portpath)--> port path
-              --(cgra_xml_mapper --pins_mode 6 --port-path)--> routeInfo.log
-
-and prints, per edge, the register delay the router planned next to the delay
-the mapper's own routeInfo shows.  Equal on every edge = the two sides agree;
-one column of diffs = the edges whose wrap was lost or shifted.
+``--check`` runs the format/collapse unit tests and then replays the five
+reference solutions.  Those regression inputs are deterministic: no CP-SAT
+search and no wall-time-dependent incumbent is involved.
 """
 import argparse
 import glob
@@ -29,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from sol import adapt  # noqa: E402
+from sol import adapt, portpath  # noqa: E402
 from ilp import routeinfo_to_portpath  # noqa: E402
 
 REG_RE = re.compile(r"(?:TREG|[NESW]R)_RO$")
@@ -53,6 +49,25 @@ def regs_of(chain):
     return sum(1 for st in chain if REG_RE.search(str(st[-1])))
 
 
+def delays_from_edgesteps(text, ii):
+    """Extract absolute register delays from INJECTDBG's per-step witness."""
+    steps = re.findall(r"^### EDGESTEP (\d+) (\d+) (-?\d+) (\S+)$", text, re.M)
+    seq = {}
+    for (src, dst, cyc, _port) in steps:
+        seq.setdefault((int(src), int(dst)), []).append(int(cyc))
+    out = {}
+    for key, cycs in seq.items():
+        out[key] = [sum(1 for a, b in zip(cycs, cycs[1:]) if (b - a) % ii == 1)]
+    return out, len(steps)
+
+
+def copy_kernel_inputs(kdir, tmp):
+    for name in ("dfg.xml", "arch.json", "trace_0.txt", "mem_alloc.txt"):
+        src = os.path.join(kdir, name)
+        if os.path.exists(src):
+            shutil.copy(src, os.path.join(tmp, name))
+
+
 def run(cmd, cwd, env=None, timeout=600):
     p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
                        env=env, timeout=timeout)
@@ -61,7 +76,10 @@ def run(cmd, cwd, env=None, timeout=600):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kernel", required=True)
+    ap.add_argument("--kernel", required=False,
+                    help="kernel directory, or a comma-separated list with --check")
+    ap.add_argument("--check", action="store_true",
+                    help="run unit checks plus the five-kernel replay regression")
     ap.add_argument("--pins", default=None, help="placement text file; default = the reference one")
     ap.add_argument("--ii", type=int, default=0, help="0 = take the reference II")
     ap.add_argument("--max-wrap", type=int, default=2)
@@ -73,6 +91,10 @@ def main():
     ap.add_argument("--simcap", type=int, default=200000)
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
+    if args.check:
+        return regression(args)
+    if not args.kernel:
+        ap.error("--kernel is required unless --check is used")
 
     kdir = os.path.abspath(args.kernel)
     if not os.path.isdir(kdir):
@@ -90,10 +112,7 @@ def main():
         src_desc = os.path.basename(log or "?")
 
     tmp = tempfile.mkdtemp(prefix="audit_")
-    for name in ("dfg.xml", "arch.json", "trace_0.txt", "mem_alloc.txt"):
-        src = os.path.join(kdir, name)
-        if os.path.exists(src):
-            shutil.copy(src, os.path.join(tmp, name))
+    copy_kernel_inputs(kdir, tmp)
     # a trace is optional for mapping but the mapper expects the file next to dfg
     pins_path = os.path.join(tmp, "pins.txt")
     with open(pins_path, "w") as f:
@@ -168,13 +187,8 @@ def main():
         # register visit is ``_RO -> _RI``, so the port is named twice but only
         # one cycle is spent.  This metric is the same quantity the router
         # reports (number of cost-1 arcs).
-        seq = {}
-        for (src, dst, cyc, _port) in steps:
-            seq.setdefault((int(src), int(dst)), []).append(int(cyc))
-        for key, cycs in seq.items():
-            delay = sum(1 for a, b in zip(cycs, cycs[1:]) if (b - a) % ii == 1)
-            mapper_regs[key] = [delay]
-        witness = "%d EDGESTEP line(s)" % len(steps)
+        mapper_regs, nsteps = delays_from_edgesteps(out, ii)
+        witness = "%d EDGESTEP line(s)" % nsteps
     elif dbg:
         for (src, dst, _n, _t0, _tN, regs) in dbg:
             mapper_regs.setdefault((int(src), int(dst)), []).append(int(regs))
@@ -275,6 +289,118 @@ def run_sim(tmp, kdir, xdim, ydim, map_rc, simcap):
         return 2
     print("sim: no verdict (rc=%d): %s" % (rc, out.strip()[-400:]))
     return 2
+
+
+def self_test():
+    """Unit checks for the two invariants that v2 relies on."""
+    wrap = [(0, 0, 3, "TREG_RO"), (0, 0, 0, "TREG_RI"),
+            (0, 0, 0, "NORTH_O"), (0, 1, 0, "SOUTH_I")]
+    timed = portpath.absolute_cycles(wrap, 4)
+    assert [st[3] for st in timed] == [3, 4, 4, 4], timed
+
+    same_slot = [(1, 2, 2, "FU0.DP0_T"), (1, 2, 2, "EAST_O"),
+                 (1, 2, 2, "FU0.DP0.I1")]
+    folded = portpath.collapse_single_pe(same_slot)
+    assert folded == [same_slot[-1]]
+    unchanged = portpath.collapse_single_pe(wrap)
+    assert unchanged == wrap
+
+    # A buggy "deduplicate by port" collapse must be rejected, not repaired.
+    try:
+        portpath.validate_collapse(wrap, [wrap[0]])
+    except ValueError as exc:
+        assert "same-slot" in str(exc) or "PE/phase" in str(exc)
+    else:
+        raise AssertionError("an illegal cross-phase collapse was accepted")
+
+    try:
+        portpath.absolute_cycles([(0, 0, 0, "A"), (0, 0, 2, "B")], 4)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a two-cycle phase jump was accepted as one arc")
+
+    line = portpath.format_edge(1, 2, wrap, 4)
+    fields = line.split()
+    assert fields[:3] == ["1", "2", "4"]
+    assert len(fields) == 3 + 4 * 5  # four steps, five fields per step
+    print("self-test: absolute cycles, wrap, collapse guard and v2 layout PASS")
+
+
+def regression(args):
+    """Replay five deterministic reference solutions through port-path v2."""
+    self_test()
+    names = (args.kernel.split(",") if args.kernel else
+             ["trmm", "array_add", "fir", "mac", "conv2"])
+    failed = 0
+    for name in names:
+        name = name.strip()
+        if not name:
+            continue
+        kdir = os.path.abspath(name if os.path.isdir(name)
+                               else os.path.join(ROOT, "out", name))
+        sol, log = adapt.from_baseline(kdir)
+        tmp = tempfile.mkdtemp(prefix="audit_check_")
+        copy_kernel_inputs(kdir, tmp)
+        adapt.to_pins_text(sol, os.path.join(tmp, "pins.txt"))
+        adapt.to_portpath(sol, os.path.join(tmp, "portpath.txt"))
+        xdim, ydim = sol.xdim, sol.ydim
+        cmd = [MAPPER, "-d", "dfg.xml", "-j", "arch.json",
+               "-x", str(xdim), "-y", str(ydim), "-i", str(sol.ii),
+               "-t", "HyCUBE_4REG", "-m", "0", "--pins", "pins.txt",
+               "--pins_mode", "6", "--port-path", "portpath.txt"]
+        rc, out = run(cmd, cwd=tmp, env=dict(os.environ, INJECTDBG="1"),
+                      timeout=args.mapper_timeout)
+        actual, witness = delays_from_edgesteps(out, sol.ii)
+        expected = {}
+        for route in sol.routing:
+            timed = portpath.absolute_cycles(route["path"], sol.ii)
+            delay = timed[-1][3] - timed[0][3]
+            key = (int(route["src"]), int(route["dst"]))
+            expected.setdefault(key, []).append(delay)
+        keys = sorted(set(expected) | set(actual))
+        bad = 0
+        for key in keys:
+            want = sum(expected[key]) if key in expected else None
+            got = sum(actual[key]) if key in actual else None
+            if want != got:
+                bad += 1
+                print("  DIFF %s: reference=%s emitter=%s" % (key, want, got))
+        ok = rc == 0 and witness > 0 and bad == 0
+        if not ok:
+            failed += 1
+        print("%-11s %-4s %d of %d edge(s) disagree (mapper rc=%d, %d steps)"
+              % (name, "PASS" if ok else "FAIL", bad, len(keys), rc, witness))
+        if args.sim and rc == 0:
+            sim_rc = run_sim(tmp, kdir, xdim, ydim, rc, args.simcap)
+            if sim_rc not in (None, 0):
+                failed += 1
+        if name == names[0]:
+            # Negative control: change one absolute cycle without changing its
+            # phase.  A legacy modulo-II replay would ignore this corruption;
+            # the v2 consumer must reject the edge.
+            pp_path = os.path.join(tmp, "portpath.txt")
+            lines = open(pp_path).read().splitlines()
+            for i, line in enumerate(lines):
+                fields = line.split()
+                if len(fields) >= 8 and fields[0].isdigit():
+                    fields[6] = str(int(fields[6]) + 1)
+                    lines[i] = " ".join(fields)
+                    break
+            bad_path = os.path.join(tmp, "bad.pp")
+            open(bad_path, "w").write("\n".join(lines) + "\n")
+            bad_cmd = list(cmd)
+            bad_cmd[bad_cmd.index("portpath.txt")] = "bad.pp"
+            bad_rc, bad_out = run(bad_cmd, cwd=tmp, timeout=args.mapper_timeout)
+            rejected = bad_rc != 0 and "could not replay edge" in bad_out
+            print("negative-control %s (corrupted absolute cycle %s)"
+                  % ("PASS" if rejected else "FAIL",
+                     "rejected" if rejected else "was ignored"))
+            if not rejected:
+                failed += 1
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("check summary: failed=%d kernels=%d" % (failed, len(names)))
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

@@ -27,9 +27,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(HERE))
-    from sol import schema                    # noqa: F401
+    from sol import schema, portpath         # noqa: F401
 else:
-    from . import schema                     # noqa: F401
+    from . import schema, portpath          # noqa: F401
 
 REPO = os.path.dirname(os.path.dirname(HERE))
 
@@ -256,32 +256,25 @@ def to_pins_json(sol, path):
 
 
 def _collapse_single_pe(steps):
-    """Optionally fold a same-PE same-cycle walk to its sink port.
+    """Optionally fold a same-PE same-cycle walk, with a hard invariant.
 
-    Off by default (``PORTPATH_COLLAPSE=1`` turns it on): the collapsed form is
-    what the mapper itself writes into routeInfo.log, but replaying it makes
-    the mapper segfault on larger kernels (conv2d_2x2 and friends, rc=139 in
-    ``resolvePort``).  The expanded form is what our five verified kernels
-    replay byte-for-byte, so that is the default.
+    Off by default (``PORTPATH_COLLAPSE=1`` turns it on), preserving the
+    expanded form used by the five verified kernels.  Whether enabled or not,
+    the shared validator forbids deleting a step across a PE/phase boundary.
     """
     if os.environ.get("PORTPATH_COLLAPSE", "0") not in ("1", "true", "yes"):
-        return steps
-    if len(steps) > 1 and len(set((int(s[0]), int(s[1]), int(s[2])
-                                   ) for s in steps)) == 1:
-        return [steps[-1]]
-    return steps
+        return portpath.validate_collapse(steps, steps)
+    return portpath.collapse_single_pe(steps)
 
 
 def to_portpath(sol, path):
     if sol.freedom != "L2" or not sol.routing:
         raise schema.SolutionError("--port-path needs an L2 solution")
-    out = ["# src dst nsteps x y t port ..."]
+    out = [portpath.HEADER.rstrip("\n")]
     for r in sol.routing:
         steps = _collapse_single_pe(r["path"])
-        parts = [str(int(r["src"])), str(int(r["dst"])), str(len(steps))]
-        for st in steps:
-            parts += [str(int(st[0])), str(int(st[1])), str(int(st[2])), str(st[3])]
-        out.append(" ".join(parts))
+        out.append(portpath.format_edge(r["src"], r["dst"], steps,
+                                        sol.ii, collapse=False))
     io.open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
     return path
 

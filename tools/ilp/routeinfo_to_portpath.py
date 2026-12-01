@@ -21,6 +21,10 @@ The chain runs from the producer's output port to the consumer's input port.
 import io
 import re
 import sys
+import os
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from sol import portpath
 
 HEAD_RE = re.compile(r"^node=(\d+),mapped=PE(?:_MEM)?_X(\d+)[|_]?_Y(\d+)[|_]?-T(\d+)")
 PARENT_RE = re.compile(r"^\s*parent:(\d+)")
@@ -65,6 +69,8 @@ def main():
     ap = __import__("argparse").ArgumentParser()
     ap.add_argument("log")
     ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--ii", type=int, default=0,
+                    help="emit absolute-cycle v2 when II is supplied")
     args = ap.parse_args()
 
     edges = parse(args.log)
@@ -72,12 +78,18 @@ def main():
         sys.exit("no edges parsed from %s" % args.log)
 
     out = io.open(args.out, "w", encoding="utf-8")
-    out.write("# src dst nsteps x y t port ...\n")
-    for src, dst, chain in edges:
-        parts = [str(src), str(dst), str(len(chain))]
-        for (x, y, t, port) in chain:
-            parts += [str(x), str(y), str(t), port]
-        out.write(" ".join(parts) + "\n")
+    if args.ii:
+        out.write(portpath.HEADER)
+        for src, dst, chain in edges:
+            out.write(portpath.format_edge(src, dst, chain, args.ii) + "\n")
+    else:
+        out.write("# cgra-portpath/1 (legacy phase-only; pass --ii for v2)\n")
+        out.write("# src dst nsteps x y t port ...\n")
+        for src, dst, chain in edges:
+            parts = [str(src), str(dst), str(len(chain))]
+            for (x, y, t, port) in chain:
+                parts += [str(x), str(y), str(t), port]
+            out.write(" ".join(parts) + "\n")
     out.close()
     print("port-path: %d edge(s), %d step(s) -> %s"
           % (len(edges), sum(len(c) for _, _, c in edges), args.out))

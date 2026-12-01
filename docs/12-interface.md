@@ -187,3 +187,24 @@ DataPath 里挑，历史上会把 II 从 4 抬到 5/7/8。
 - **8×8 一律排除**：inject 回放段错误，仿真在 `-m 16384` 下 180 s 不收敛。
   混在 `out/` 里的 8×8 目录靠 `m0/` 优先 + `arch.json` 里的 `DIMS` 区分。
 - evo 分支目前只消费空间放置（L0），L1/L2 的 seed 还没有接进它的 harness。
+
+## 10. port-path v2：显式绝对周期
+
+`--port-path` 现在优先使用带版本的格式：
+
+```text
+# cgra-portpath/2
+# src dst nsteps x y t cycle port ...
+```
+
+`cycle` 是每条边内部的绝对周期，`t` 仍是模 II 相位。mapper 以消费者拍对齐后
+直接使用 `cycle`，不再从相位差猜 wrap 数；旧 v1 文件仍可回放。折叠只允许把
+完整 same-slot walk 折成最后 sink，由 `tools/sol/portpath.py` 统一实现并断言。
+
+五 kernel 的确定性回归：
+
+```bash
+.venv/bin/python tools/ilp/latency_audit.py --check --sim
+```
+
+该命令还会做负对照：篡改一个 `cycle` 而保持 `t` 不变，mapper 必须拒绝。

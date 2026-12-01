@@ -169,3 +169,10 @@ python tools/pipe/matrix.py --kernels array_add mac fir conv2 trmm \
 
 `src/` 下三个组件来自 Morpher，MIT License，Copyright (c) 2021/2023 ecolab-nus。
 本工程对上游的改动全部记录在 [PROVENANCE.md](PROVENANCE.md) 与 `toolchain/patches/`。
+
+端口级文件已升级为 `cgra-portpath/2`：每步同时记录模 II 相位 `t` 与绝对周期
+`cycle`，mapper 不再倒推 wrap。旧 v1 仍兼容。折叠不变量与五 kernel 回放可运行：
+
+```bash
+.venv/bin/python tools/ilp/latency_audit.py --check --sim
+```

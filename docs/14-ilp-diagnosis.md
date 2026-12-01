@@ -728,3 +728,69 @@ CP_SAT_THREADS=1 CP_SAT_SEED=0 .venv/bin/python tools/ilp/latency_audit.py \
 - 把"逐边延迟一致"做成前置检查（不一致就不必再花 40 s 仿真）；
 - mac 的 `UNKNOWN` 与 conv2 的 `INFEASIBLE` 是路由可行性问题，与本节的记账无关（§7/§8 的拥塞与 CEGIS 那条线）；
 - 谓词/操作数有效性语义仍缺一个和 `ps_edges.py` 同等级的工具：现在只能靠仿真器断言报出来。
+## 14. 绝对周期是一等数据：port-path v2（2026-12-01）
+
+§13 的审计证明了“路由器与发射器对同一条端口链算出的延迟相同”，但这仍然
+不是硬编码：文件里只有 `t = cycle mod II`，wrap 数要由发射器从相位差倒推。
+两份实现现在碰巧一致，任何折叠或端口解析改动都可能让它们再次漂移。
+
+### 14.1 文件格式
+
+新 writer 统一输出：
+
+```text
+# cgra-portpath/2
+# src dst nsteps x y t cycle port ...
+11 12 6  0 2 2 2 FU0.DP0_T  0 2 2 2 EAST_O  ...
+```
+
+`t` 仍是模 II 相位，`cycle` 是该条边内部的绝对周期。发射器以消费者拍对齐：
+
+```text
+shift = destLat - last.cycle
+actual_cycle[k] = cycle[k] + shift
+```
+
+随后校验 `t == actual_cycle mod II`，相邻绝对周期差只能是 0 或 1。这样绕几圈
+不再由发射器猜，也不再需要路由器“模拟发射器会怎么推”。旧的无 header /
+`cgra-portpath/1` 文件仍保留原 modulo-II 回放路径，用于兼容性回归。
+
+三个 writer 共用 `tools/sol/portpath.py`：
+
+- `tools/sol/adapt.py::to_portpath()`：始终写 v2；
+- `tools/ilp/routes_to_portpath.py`：要求 `--ii`，写 v2；
+- `tools/ilp/routeinfo_to_portpath.py`：传 `--ii` 写 v2，不传保留 v1，方便
+  `scripts/sweep_portpath.sh` 继续验证旧路径。
+
+### 14.2 折叠不变量
+
+`collapse_single_pe()` 现在经过 `validate_collapse()`：一个完整 same-slot
+walk 只能整体折成最后的 sink 端口；禁止删除不同 PE 或不同相位的步。自测包含
+合法折叠、wrap、非法两拍跳变和 v2 字段数。这个守卫是为了防止以后有人把折叠
+改成“按端口名去重”——那会静默丢掉周期边界。
+
+### 14.3 确定性回归与负对照
+
+```bash
+.venv/bin/python tools/ilp/latency_audit.py --check --sim
+```
+
+`--check` 回放五份确定性参考解，不再调用限时 CP-SAT。限时会随机器负载改变
+incumbent，不能作为逐边回归输入。最终实测：
+
+| kernel | 边数 | 延迟不一致 | 仿真 |
+| --- | ---: | ---: | --- |
+| trmm | 12 | 0 | 5/0 PASS |
+| array_add | 23 | 0 | 243/0 PASS |
+| fir | 24 | 0 | 391/0 PASS |
+| mac | 27 | 0 | 167/0 PASS |
+| conv2 | 25 | 0 | 163/0 PASS |
+
+另外做负对照：只把某一步 `cycle` 加 1、`t` 不动，mapper 必须报
+`PORTPATH: could not replay edge ...`。实测通过，证明 emitter 确实读取绝对
+周期，而不是把新字段忽略后按旧规则重算。同一 array_add 基线的 v1/v2 回放
+还做过逐字节比较：两个 binary 完全相同。
+
+本轮不是“修复某个仿真残差”，而是把 §13 发现的隐式协议变成带版本、带不变量、
+带负对照的显式接口。剩余 array_add/conv2 的值错误仍要查谓词与操作数有效性，
+不能再归因于 wrap 记账。

@@ -289,8 +289,12 @@ bool CGRAXMLCompile::HeuristicMapper::loadPortPaths(const std::string &path)
 		return false;
 	}
 	std::string line;
+	bool absolute = false;
 	while (std::getline(fh, line))
 	{
+		// PORTPATH_V2: a header explicitly versions the per-step layout.
+		if (line.find("# cgra-portpath/2") == 0) { absolute = true; continue; }
+		if (line.find("# cgra-portpath/1") == 0) { absolute = false; continue; }
 		std::string::size_type h = line.find('#');
 		if (h != std::string::npos) line = line.substr(0, h);
 		std::istringstream ss(line);
@@ -301,7 +305,10 @@ bool CGRAXMLCompile::HeuristicMapper::loadPortPaths(const std::string &path)
 		for (int i = 0; i < n; i++)
 		{
 			PortStep st;
-			if (!(ss >> st.x >> st.y >> st.t >> st.port)) break;
+			bool readOk = absolute
+				? bool(ss >> st.x >> st.y >> st.t >> st.cycle >> st.port)
+				: bool(ss >> st.x >> st.y >> st.t >> st.port);
+			if (!readOk) break;
 			pp.steps.push_back(st);
 		}
 		if ((int)pp.steps.size() == n)
@@ -310,7 +317,9 @@ bool CGRAXMLCompile::HeuristicMapper::loadPortPaths(const std::string &path)
 			portPathsTotal++;
 		}
 	}
-	std::cout << "PORTPATH: loaded " << portPathsTotal << " port-level route(s)\n";
+	std::cout << "PORTPATH: loaded " << portPathsTotal << " port-level route(s)";
+	if (absolute) std::cout << " (v2 absolute cycles)";
+	std::cout << "\n";
 	return portPathsTotal > 0;
 }
 // ===== PORTPATH: end

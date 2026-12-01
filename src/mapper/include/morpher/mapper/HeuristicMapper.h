@@ -276,6 +276,8 @@ public:
 	struct PortStep
 	{
 		int x, y, t;
+		// PORTPATH_V2: cycle is absolute within the edge; -1 = legacy v1.
+		int cycle = -1;
 		std::string port;
 	};
 	struct PortPath

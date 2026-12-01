@@ -2290,23 +2290,49 @@ bool CGRAXMLCompile::PathFinderMapper::MapInjected(CGRA *cgra, DFG *dfg)
 				const std::vector<PortStep> &st = ppIt->second.steps;
 				std::vector<LatPort> path;
 				bool ok = true;
-				// Work backwards from the consumer so the last port lands exactly on
-				// the cycle the consumer expects; every earlier step is one cycle
-				// earlier if its phase went back, otherwise in the same cycle.
+				// PORTPATH_V2: consume absolute cycles directly when supplied.
+				// Legacy v1 keeps the old modulo-II reconstruction below.
 				int lat = destLat;
 				std::vector<int> lats(st.size(), 0);
-				for (int k = (int)st.size() - 1; k >= 0; k--)
+				bool absoluteCycles = !st.empty() && st[0].cycle >= 0;
+				if (absoluteCycles)
 				{
-					if (k == (int)st.size() - 1)
+					for (size_t k = 0; k < st.size(); k++)
+						if (st[k].cycle < 0) { ok = false; break; }
+					if (ok)
 					{
-						if (st[k].t != (lat % ii)) { ok = false; break; }
-						lats[k] = lat;
+						int shift = destLat - st[st.size() - 1].cycle;
+						for (size_t k = 0; k < st.size(); k++)
+						{
+							lats[k] = st[k].cycle + shift;
+							int phase = ((lats[k] % ii) + ii) % ii;
+							if (st[k].t != phase) { ok = false; break; }
+							if (k > 0)
+							{
+								int step = lats[k] - lats[k - 1];
+								if (step < 0 || step > 1) { ok = false; break; }
+							}
+						}
 					}
-					else
+				}
+				else
+				{
+					// Work backwards from the consumer so the last port lands exactly on
+					// the cycle the consumer expects; every earlier step is one cycle
+					// earlier if its phase went back, otherwise in the same cycle.
+					for (int k = (int)st.size() - 1; k >= 0; k--)
 					{
-						int delta = ((st[k + 1].t - st[k].t) % ii + ii) % ii;
-						if (delta > 1) { ok = false; break; }
-						lats[k] = lats[k + 1] - delta;
+						if (k == (int)st.size() - 1)
+						{
+							if (st[k].t != (lat % ii)) { ok = false; break; }
+							lats[k] = lat;
+						}
+						else
+						{
+							int delta = ((st[k + 1].t - st[k].t) % ii + ii) % ii;
+							if (delta > 1) { ok = false; break; }
+							lats[k] = lats[k + 1] - delta;
+						}
 					}
 				}
 				if (ok)
