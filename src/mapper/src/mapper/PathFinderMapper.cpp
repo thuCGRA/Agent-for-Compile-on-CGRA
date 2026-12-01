@@ -2366,6 +2366,26 @@ bool CGRAXMLCompile::PathFinderMapper::MapInjected(CGRA *cgra, DFG *dfg)
 					          << " -> " << node->idx << "\n";
 					return false;
 				}
+				// INJECTDBG: what the emitter really does with this chain.
+				if (getenv("INJECTDBG") != NULL)
+				{
+					int regs = 0;
+					for (size_t qi = 0; qi < path.size(); qi++)
+					{
+						std::string nm = path[qi].second->getFullName();
+						if (nm.size() > 3 && nm.compare(nm.size() - 3, 3, "_RO") == 0)
+							regs++;
+					}
+					int t0 = path.empty() ? 0 : path[0].first;
+					int tN = path.empty() ? 0 : path[path.size() - 1].first;
+					std::cout << "### EDGEDBG " << parent->idx << " " << node->idx
+					          << " " << path.size() << " " << t0 << " " << tN
+					          << " " << regs << "\n";
+					for (size_t qi = 0; qi < path.size(); qi++)
+						std::cout << "### EDGESTEP " << parent->idx << " "
+						          << node->idx << " " << path[qi].first << " "
+						          << path[qi].second->getFullName() << "\n";
+				}
 				assignPath(parent, node, path);
 				++edgesRouted;
 				return true;

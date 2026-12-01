@@ -635,3 +635,96 @@ for pol in free zero nxt; do
 done
 ```
 加 `--allow-long` 得到 §12.3 那张表。
+## 13. 延迟审计：路由器的账 vs 发射器的账（`tools/ilp/latency_audit.py`）
+
+§12 的结论是"`regs > II-1` 的保护是在替发射器说话"：路由器认为一个值在寄存器里等了几拍是自由的
+（`need + w*II`），发射器却是从端口链一步步重算绝对周期。两边对同一件事有没有共同定义，直到现在
+都只是推断。这一节把它变成测量。
+
+### 13.1 做法
+
+```
+placement ──mrrg_router──▶ routes.json ──adapt.to_portpath──▶ port path
+          ──cgra_xml_mapper --pins_mode 6 --port-path──▶ 发射器自己的逐边时间线
+```
+
+`tools/ilp/latency_audit.py --kernel out/<k> [--pins P] [--ii N] [--sim]` 一次跑完五步：
+
+1. 取放置：`--pins` 给文本就照用，否则用 `adapt.from_baseline()` 读回的参考解（连同它的 II）。
+2. 把 `dfg.xml` / `arch.json` / `trace_0.txt` / `mem_alloc.txt` 复制进临时目录——**mapper 的产物写在
+   dfg 所在目录，不是 cwd**，不隔离就会污染 `out/`。
+3. `mrrg_router.py` 解布线 → `routes.json`。
+4. `adapt.to_portpath()`（**必须折叠同 PE 同拍的多步**）→ `--port-path` 注入 mapper。
+5. 读回发射器逐边的寄存器拍数，与路由器报的 `regs` 逐边对比；`--sim` 再加一步跑仿真器给 PASS/HANG/值错。
+
+### 13.2 为什么需要一个 INJECTDBG 补丁
+
+**inject 模式（`--pins_mode 6`）根本不写 `routeInfo.log`。** 那个文件来自 `printMappingLog2()`
+（`HeuristicMapper.cpp:2100`），只在正常 `Map()` 流程里被调用；端口回放路径在它之前就返回了。
+所以发射器对每条边的时间线默认是不可见的。
+
+`tools/pins/patch_inject_dbg.py` 在端口回放成功、`assignPath()` 之前插入一段打印，`INJECTDBG=1` 时输出：
+
+```
+### EDGEDBG  <src> <dst> <nsteps> <first-cycle> <last-cycle> <n-registers>
+### EDGESTEP <src> <dst> <cycle> <port full name>
+```
+
+幂等，anchor 用的是"`PORTPATH: could not replay edge` 那段 if(!ok){...} + `assignPath`"这块唯一文本
+（只锚 `assignPath(...)` 会命中两次：端口回放和 BUILDPATH 回放各一处）。
+
+### 13.3 度量口径（这里我自己先错了一次）
+
+第一版把"路径里以 `_RO` 结尾的端口个数"当作寄存器拍数，结果三条边报 DIFF（`2>7`、`3>2`、`11>10`）。
+错的：**一次寄存器访问是 `_RO → _RI`，端口名出现两次但只花一拍**，所以数 `_RO` 会多算 1。
+正确口径是"相邻两步的相位恰好前进一格（`(b-a) mod II == 1`）"的个数——这正是发射器在回放时
+`delta = (st[k+1].t - st[k].t) mod II`、`delta > 1` 即失败的那套规则，也正是路由器 `regs` 的定义
+（`mrrg_router.py:479` 数 cost 为 1 的弧）。
+
+### 13.4 结果：逐边完全一致
+
+| kernel | 边数 | 路由器 vs 发射器 | 仿真 |
+| --- | --- | --- | --- |
+| trmm | 12 | **0 处不一致** | `matches=5 mismatches=0` **PASS** |
+| array_add | 23 | **0 处不一致** | 撞 `CGRATile.cpp:184` 断言 `!(I1isvalid && I2isvalid)` |
+| fir | 24 | **0 处不一致** | **HANG**：`SIMCAP` 200000 拍内 loop-end 哨兵从未写入 |
+| mac | 27 | 路由器 `UNKNOWN`（40 s） | 未进入审计 |
+| conv2 | 25 | 路由器 `INFEASIBLE`（6.3 s） | 未进入审计 |
+
+`2>7` 那条边（trmm）是个好例子：路由器报 `regs=4`，端口链里 `_RO` 出现 5 次（`ER_RO` 一次、
+`WR_RO` 四次），发射器按相位 +1 数出来也是 4 拍，两边一致。
+
+### 13.5 结论：§12 的假设被证伪
+
+**路由器与发射器对"这条边晚几拍"的记账是一致的，包括绕满 II 的 wrap。** 所以：
+
+- 不是"路由器以为 `w` 自由、发射器另算一个 `w`"；
+- 不是"两边对 wrap 的定义不同"；
+- `regs > II-1` 的保护确实是多余的——真正该做的是**让两侧共用这套时间线**（现在共用的是同一个
+  端口链，只是路由器多算了一个从不被读的数字）。
+
+### 13.6 那失败在哪
+
+三条边的延迟全部对齐，仿真却一个 PASS、一个断言、一个挂死 → **仅仅延迟正确并不充分**。
+剩下的两个失败点都不在时间记账上：
+
+- **array_add**：`!(I1isvalid && I2isvalid)` —— SELECT 的两个操作数在同一拍都有效。这是操作数*有效性*
+  语义（`prevIns`/`I1isvalid`/predicate），不是值*到达时刻*。
+- **fir**：loop-end 哨兵从未写入 → 退出循环的那条谓词链没有执行。同样是谓词/控制语义。
+- 附带证据：不做同 PE 折叠时，发射器会在 `PathFinderMapper.cpp:4699` 断言
+  `pe->getSingleRegPort("SR_RI")->getNode() != pe->getInternalPort("SOUTH_XBARI")->getNode()`
+  失败——**同一个寄存器端口不能既装一条边的值又当交叉开关的输入节点**。折叠是发射器的硬契约。
+
+### 13.7 复现
+
+```bash
+cd ~/acc-thu-ilp
+CP_SAT_THREADS=1 CP_SAT_SEED=0 .venv/bin/python tools/ilp/latency_audit.py \
+    --kernel out/fir --time-limit 40 --sim
+```
+
+### 13.8 未做项
+
+- 把"逐边延迟一致"做成前置检查（不一致就不必再花 40 s 仿真）；
+- mac 的 `UNKNOWN` 与 conv2 的 `INFEASIBLE` 是路由可行性问题，与本节的记账无关（§7/§8 的拥塞与 CEGIS 那条线）；
+- 谓词/操作数有效性语义仍缺一个和 `ps_edges.py` 同等级的工具：现在只能靠仿真器断言报出来。
