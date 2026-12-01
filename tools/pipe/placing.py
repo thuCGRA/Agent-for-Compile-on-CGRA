@@ -144,6 +144,8 @@ def ilp(prob, ii=0, spatial=False, time_limit=60.0, hops=4, timeout=300.0, **kw)
            "--dfg", prob.dfg, "--arch", prob.arch,
            "--ii", str(int(ii)), "--hops", str(int(hops)),
            "--time-limit", str(float(time_limit)), "-o", pins]
+    if kw.get("max_ii"):  # PROGRESS: one II only, for long solves
+        cmd += ["--max-ii", str(int(kw["max_ii"]))]
     if spatial:
         cmd.append("--spatial")
     proc = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True,

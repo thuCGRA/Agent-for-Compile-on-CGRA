@@ -604,7 +604,17 @@ def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
     # CDETERM: reproducible runs (see tools/patches/patch_deterministic.py)
     solver.parameters.num_search_workers = int(os.environ.get("CP_SAT_THREADS", "8"))
     solver.parameters.random_seed = int(os.environ.get("CP_SAT_SEED", "0"))
-    status = solver.Solve(model)
+    # PROGRESS: see tools/ilp/progress.py
+    _prec = None
+    if os.environ.get("ILP_PROGRESS"):
+        import progress as _progress
+        _prec = _progress.Recorder(os.environ["ILP_PROGRESS"], "ilp_mapper II=%d" % ii,
+                                   solver.parameters.num_search_workers,
+                                   float(time_limit), model)
+    status = (solver.Solve(model, _prec.callback(cp_model)) if _prec
+              else solver.Solve(model))
+    if _prec:
+        _prec.finish(solver, solver.StatusName(status))
     # CONG_COST: report whether the penalties actually bind.
     if os.environ.get("ILP_CONG_DEBUG"):
         try:

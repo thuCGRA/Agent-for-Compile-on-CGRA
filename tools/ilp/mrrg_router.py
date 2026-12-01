@@ -603,7 +603,16 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
     if os.environ.get("MRRG_FIRST", "0") != "0":
         solver.parameters.stop_after_first_solution = True
     t0 = time.time()
-    status = solver.Solve(model)
+    # PROGRESS: see tools/ilp/progress.py
+    _prec = None
+    if os.environ.get("MRRG_PROGRESS"):
+        import progress as _progress
+        _prec = _progress.Recorder(os.environ["MRRG_PROGRESS"], "mrrg_router II=%d" % ii,
+                                   _workers, float(time_limit), model)
+    status = (solver.Solve(model, _prec.callback(cp_model)) if _prec
+              else solver.Solve(model))
+    if _prec:
+        _prec.finish(solver, solver.StatusName(status))
     wall = time.time() - t0
 
     names = {
