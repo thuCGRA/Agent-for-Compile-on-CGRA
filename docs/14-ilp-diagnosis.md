@@ -848,119 +848,8 @@ trmm               4    12            1              1
 
 ### 15.3 把参考延迟钉回去，不够
 
-`MRRG_WRAP_FILE`（`tools/ilp/wrap_file.py` 生成）让路由器按参考解的每边 wrap
-求解 `sum(regs) == need + w*ii`：
-
-| 设置 | 结果 |
-| --- | --- |
-| 全部 23 条边都钉住 | `INFEASIBLE`（1.8 s） |
-| 只钉 `4>5` | `FEASIBLE 33 regs`，仿真撞 `CGRATile.cpp:184 Assertion '!(I1isvalid && I2isvalid)'` |
-| 钉 `4>5` + `20018>20017` | `FEASIBLE 25 regs`，仿真 `223/20` |
-| 不钉（对照组） | `224/19` |
-
-**延迟对不上不是根因。** 钉住延迟之后错值照旧，说明真正起作用的不是"等几拍"，
-而是"在哪个 PE 的寄存器里等、经过谁的交叉开关"。
-
-### 15.4 冻结 + 修复：把问题缩到一条边
-
-新增 `MRRG_FREEZE_SOL`（`tools/ilp/patch_freeze.py`）：读一份 L2 参考解，把其中
-的边从模型里摘掉、并把这些边占用的 `(x, y, t, port)` 硬预留，只对剩下的边求解。
-输出是"参考边 + 新边"的合并结果。这是给进化算法/agent 用的修复原语——改一个
-节点时，其余部分必须逐字节不变。
-
-用参考解冻结 22 条边，只放开 1 条：
-
-| 放开哪条 | 路由结果 | 仿真 |
-| --- | --- | --- |
-| `20018 -> 20017` | 25 regs，0.9 s | **`243/0` PASS** |
-| `4 -> 5` | 9 regs，0.9 s | `223/20` |
-| 两条都放开 | 9 regs，0.9 s | `223/20` |
-
-**这是本轮最重要的结果**：给足上下文，路由器能正确修复一条边（`20018>20017`
-从"参考的 20 步 8 regs"换成"26 步"仍然 `243/0`）；而 `4 -> 5` 无论怎么解都错。
-
-对照 §15.2：`4 -> 5` 是 `b=1` 的边（参考在生产者 `(2,0)` 的 TREG 里连停 4 拍）。
-模型允许寄存器等待，但 `MRRG_REG_COST=50` 让它偏好更短的解，且它选择的替代
-路线语义上是坏的。所以缺的不是"能否等"，而是"必须在哪里等"这条约束——它对应
-的硬件事实还没有被建模出来。
-
-### 15.5 复现命令
-
-```bash
-# 量化 L1 丢失的 wrap
-.venv/bin/python tools/ilp/wrap_info.py array_add conv2 mac gemm
-# 生成参考 wrap 并钉住
-.venv/bin/python tools/ilp/wrap_file.py out/array_add /tmp/wrap_aa.txt
-MRRG_WRAP_FILE=/tmp/wrap_aa.txt .venv/bin/python tools/pipe/run.py \
-    --kernel out/array_add --placer baseline --router mrrg --ii 4 --allow-long
-# 冻结除一条边以外的全部，修复那一条
-MRRG_FREEZE_SOL=/tmp/aa_fz_4_5.json .venv/bin/python tools/ilp/mrrg_router.py \
-    --dfg out/array_add/dfg.xml --arch out/array_add/arch.json \
-    --pins /tmp/aa.pins --ii 4 --max-wrap 2 -o /tmp/aa_r_4_5.json
-.venv/bin/python tools/pipe/apply_routes.py --sol /tmp/aa_l1b.json \
-    --routes /tmp/aa_r_4_5.json -o /tmp/aa_s_4_5.json
-.venv/bin/python tools/sol/evaluate.py --kernel out/array_add --sol /tmp/aa_s_4_5.json
-```
-
-### 15.6 顺带确认：L1 重解是确定性的
-
-同一份 L1 解让 mapper 的 A* 重布五次，`*_binary.bin` 的 sha256 前 16 位五次
-都是 `2101c11aa96a3ded`。所以 §5 的表里 `PF+PF` 的数值可以复现，`native` 与
-`PF+PF` 之间的差距是结构性的，不是随机噪声。这一点必须先确认，否则后面任何
-对比都没有意义。
-
-## 15. 拆分放置与布线会损失什么：三次实验（2026-12-01）
-
-§14 让绝对周期变成显式数据之后，还剩下一个更基本的问题：把 native 的
-"放置 + 布线"拆成两步，到底丢了什么？下面三个实验都只跑 array_add（20 节点，
-II=4），因为它是唯一一个"单边就能复现全部 20 个错值"的样本。
-
-### 15.1 拆分本身没有改动放置
-
-把 `tools/pipe/placing.py` 的 `astar` 后端输出与 native 的 routeInfo 逐点比对：
-
-| kernel | native II | PF placer II | 放置 (x,y,t) 相同 |
-| --- | ---: | ---: | ---: |
-| array_add | 4 | 4 | 20/20 |
-| conv2 | 4 | 4 | 22/22 |
-| mac | 4 | 4 | 22/22 |
-| gemm | 9 | 9 | 49/49 |
-| sum | 4 | 4 | 18/18 |
-| fir | 4 | 4 | 21/21 |
-
-所以 `PF+PF` 与 `native` 的差别**全部**在布线阶段，不是放置质量。原因是
-native 的 `t` 本身是布线的产物：`estimateRouting` 在挑候选 DataPath 时就带
-布线前视（`minLatDestVal_prime = minLatDests[dest] + ii * i`），而注入模式把
-`t` 当输入，只能反推延迟。
-
-### 15.2 L1 丢失的信息可以量化
-
-`tools/ilp/wrap_info.py` 对每条边算出 native 实际花了几个整 II 的寄存器等待，
-和"注入模式必然取的最小值"比较：
-
-```text
-kernel            II  edges  需要非最小 wrap 的边  最大多绕
-array_add          4    23            2              1
-array_cond         4    32            3              2
-conv2              4    25            2              1
-fir                4    24            3              1
-gemm               9    68            0              0
-gemm_w1            4    29            3              2
-hpcg               4    29            3              1
-mac                4    27            3              1
-microspeech_1      4    29            3              2
-microspeech_2      8    74            3              2
-microspeech_4      8    69            0              0
-mults1             4    31            3              2
-mults2             4    43            3              2
-sum                4    22            0              0
-trmm               4    12            1              1
-```
-
-9 个 kernel、32 条边携带 `(x,y,t)` 表达不了的信息。`array_add` 的两条正是
-`4>5(b=1, 最小 0)` 与 `20018>20017(b=1, 最小 0)`。
-
-### 15.3 把参考延迟钉回去，不够
+> 更正（见 §16）：这一小节的实验只钉了一两条边的延迟，其余边仍然自由，
+> 整体并不平衡。“延迟不是根因”这个推论不成立；缺的是全图一致的绝对调度。
 
 `MRRG_WRAP_FILE`（`tools/ilp/wrap_file.py` 生成）让路由器按参考解的每边 wrap
 求解 `sum(regs) == need + w*ii`：
@@ -1022,3 +911,142 @@ MRRG_FREEZE_SOL=/tmp/aa_fz_4_5.json .venv/bin/python tools/ilp/mrrg_router.py \
 都是 `2101c11aa96a3ded`。所以 §5 的表里 `PF+PF` 的数值可以复现，`native` 与
 `PF+PF` 之间的差距是结构性的，不是随机噪声。这一点必须先确认，否则后面任何
 对比都没有意义。
+
+## 16. 缺的那条约束：绝对调度（2026-12-01）
+
+§15 的结论是“把 native 的延迟钉回去不够”。那个结论是错的，错在只钉了一条边。
+这一节给出正确的表述、它在布线器和放置器里各自的实现，以及它仍然解决不了
+什么。
+
+### 16.1 约束本身
+
+静态调度的 CGRA 没有握手。相位 `t(n) ∈ [0, II)` 只保证两个操作数在同一个
+相位到达，不保证它们属于同一次迭代。映射要正确，必须存在一组绝对时刻
+
+```
+T(n) = t(n) + II * k(n)
+```
+
+使得每条布过线的边 `u → v` 的寄存器步数满足
+
+```
+regs(u→v) = T(v) + nextiter * II − T(u) − L(u)        L(u) = 2（PE_MEM 列）或 1
+```
+
+也就是说，每条边绕几圈不是自由变量，而是两端 `k` 的差。之前的模型写的是
+`regs = need + w * II`，`w` 每条边各取各的，所以一个节点的两个操作数可以来自
+不同的迭代。
+
+证据（`tools/ilp/balance_check.py`）：
+
+| 对象 | 边数 | 不满足的边 |
+| --- | --- | --- |
+| 15 个 kernel 的 native 映射 | 517 | 0 |
+| §15 里产生错值的四份布线器输出 | 各 23 | 每份 1–3 条（`8>5`；`2>13`、`7>8`、`10>8`；…） |
+| §15.4 里唯一通过的那份 | 23 | 0 |
+
+§15.3 只钉 `4>5` 一条边，其余边仍然自由，整体照样不平衡，所以“钉了也不行”。
+
+### 16.2 布线器里的实现
+
+`tools/ilp/patch_balance.py`（`MRRG_BALANCE`，默认开）：
+
+- 每个节点一个整数 `k`，每条边 `base + II * (k[dst] − k[src] + nextiter) == Σ regs`；
+- 冻结的边按它实际的寄存器步数参与同一组方程；
+- `REG_HOLD`：同一个值在同一个物理寄存器上最多停 `II − 1` 拍，再多就会被自己的
+  下一次迭代覆盖；
+- `PATH_CHECK`：解出来以后沿路径重数一遍寄存器步，和模型付的数对不上就报
+  `INVALID`（防止寄存器步落在脱离路径的环上）。
+
+array_add，native 放置，II=4：
+
+| 放开的边 | 加约束前 | 加约束后 |
+| --- | --- | --- |
+| `4>5`（其余 22 条冻结） | 223/20 | **243/0** |
+| `4>5` 与 `20018>20017` | 223/20 | **243/0** |
+| 前 4 / 8 / 18 条 | — | 243/0 |
+| 前 12 条 | — | 223/20 |
+| 前 16 条 | — | mapper 拒绝 |
+| 全部 23 条 | 223/20 | 可行解 hang 或 SELECT 断言 |
+
+约束是必要的，不是充分的（见 16.5）。
+
+### 16.3 顺带查出的四处模型偏差
+
+把 native 的 23 条路径逐条钉进模型（`MRRG_PIN_SOL`，`tools/ilp/patch_pin.py`），
+看模型是否承认它。这一步查出四处我们的模型与 mapper 不一致的地方：
+
+| 偏差 | 现象 | 处理 |
+| --- | --- | --- |
+| 输出口预留是硬删 | native 23 条边里 9 条走了被删的弧（例：`6>7` 经 `(1,2,t3) EAST_XBARI → WEST_O`） | 改成软惩罚，`MRRG_OUT_RESERVE=soft|hard|off` |
+| 一拍内的跳数不设上限 | 平衡但出错的解一拍走 6–9 跳，同拍重访同一个 PE；native 最多 4 跳 | `MRRG_MAX_HOPS=4`，与 `PathFinderMapper.cpp:240` 的 `max_hops` 一致 |
+| 冻结按端口禁用 | 多播的值（`0>14`、`0>15`、`0>16`）不能共用自己的出口主干 | 按生产者禁用（`patch_freeze_owner.py`） |
+| 路径可以带脱离的环 | 寄存器步数对，路径不连通 | 每条边一个 `AddCircuit`（`MRRG_CIRCUIT`） |
+
+改完以后 native array_add 的 23 条路径全部可表达，钉住求解 0.7 s 得 OPTIMAL。
+这是以后每次改模型都该先跑的自检。
+
+### 16.4 放置器里的同一条约束
+
+CP-SAT 放置器的时序表只写了 `t_v = (t_u + L + d + nextiter * II) mod II`。
+模 II 成立不等于有绝对调度：递推环上各边跨的周期数加起来可以超过环的迭代
+距离。`tools/ilp/place_balance.py` 在布线之前检查这一点：
+
+| kernel（II=4） | 不带约束的 CP-SAT 放置 | 带约束 |
+| --- | --- | --- |
+| trmm | 环 `1>2>7>0>1` 跨 3 个周期，距离 1 | 可调度 |
+| sum | 环 `8>6>13>8` 跨 3 个周期 | 可调度 |
+| array_add | 环 `1>13>0>1` 跨 2 个周期 | 可调度 |
+| fir | 环 `15>0>1>2>15` 跨 2 个周期 | 可调度 |
+| mac | 环 `14>0>1>14` 跨 3 个周期 | 可调度 |
+| conv2 | 环 `15>0>3>15` 跨 2 个周期 | 可调度 |
+
+六个 kernel 的 CP-SAT 放置此前**全部**不可调度；15 个 native 放置全部可调度。
+之前 `CP-SAT + MRRG` 一列大面积 INFEASIBLE，一部分原因在这里：放置本身就没有
+解，布线器是对的。
+
+`tools/ilp/patch_place_balance.py`（`ILP_BALANCE`，默认开；`ILP_MAX_WRAP` 默认 2）
+给每个节点加 `k`、每条边加 `w ≥ 0`：
+
+```
+t_v − t_u − L − d + II * (k_v − k_u + nextiter − w) == 0
+```
+
+`L` 取决于生产者落在哪一列，所以作为第七列进了 allowed-assignment 表。
+
+一个需要记住的反例：trmm 不带约束的放置不可调度，仿真却是 5/0 通过。trmm 只
+比对 5 个值，判据太弱，**trmm 通过不能当作映射正确的证据**。同样的情况在 sum
+上表现为 mapper 拒绝（带约束后 87/0 通过）。
+
+### 16.5 仍然不充分
+
+平衡 + 每拍 ≤4 跳 + 简单路径，全部满足，仍然出错。把一份这样的解（全自由，
+37 个寄存器步）逐条边换进 native 布线：
+
+| 换入的边 | 寄存器步 native → 我们 | 结果 |
+| --- | --- | --- |
+| `12>0` `13>0` `16>9` `0>1` `9>10` `7>8` `14>4` `1>2` `11>19` | 相同 | 243/0 |
+| `0>14` | 0 → 8 | 223/20 |
+| `6>7` `8>5` | 0 → 4 | 223/20 |
+| `4>5` | 5 → 5 | 223/20 |
+| `1>13` | 1 → 1 | 仿真不终止 |
+| `2>20017` | 0 → 0 | mapper：II=4 不可行 |
+| `20>19` | 1 → 5 | SELECT 断言 |
+
+`1>13` 与 `2>20017` 的延迟、端点都和 native 相同，只是绕了另一侧的 PE。所以
+还有一条与延迟无关的规则没有建模。
+
+已经排除的三个假设（工具都留在 `tools/ilp/`）：
+
+| 假设 | 工具 | 结果 |
+| --- | --- | --- |
+| 同一根线上同一个值以两种延迟到达 | `share_check.py` | native 与全部布线器输出都是 0 |
+| 源节点起始周期 / 循环门控 / 排空时刻不同 | `sched_check.py` | 有相关性，不能区分（drain −9 的解既有通过也有失败） |
+| 发射器按“端口上是哪个节点”选 mux，同一拍同一个值出现在两个输入源上会选错 | `ambig_check.py` | 通过的解有 1–3 处，失败的解有 0–5 处，不能区分 |
+
+剩下没有验证的嫌疑：仿真器按 `y`、`x` 顺序逐个 tile 求值，同拍多跳的结果可能
+依赖求值顺序（`CGRATile.cpp:722` `passData` 递归转发）。
+
+另一个实际问题是求解时间：加上这些约束后，array_add 全自由布线 8 线程 87 s
+才出第一个可行解，求最优 150 s 不出解。冻结 + 局部修复（放开 ≤8 条边）是 21 s
+以内。

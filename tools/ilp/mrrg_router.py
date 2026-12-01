@@ -205,6 +205,7 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
     # WRAP_FILE: optional per-edge wrap pins for delay replay.
     _wrap_file = _read_wrap_file(os.environ.get("MRRG_WRAP_FILE"))
     # FREEZE: pin the reference edges and solve only for the remaining ones.
+    _all_specs = list(specs)  # BALANCE: frozen edges still constrain k()
     _freeze = _load_freeze(os.environ.get("MRRG_FREEZE_SOL"), ii)
     if _freeze:
         specs = [sp for sp in specs
@@ -293,13 +294,22 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
         ot = (pt + lat) % ii
         for _d in ("NORTH", "EAST", "WEST", "SOUTH"):
             _owner_out[(px, py, ot, _d + "_O")] = n.idx
+    # MRRG_OUT_RESERVE: hard deletes a transit arc (the old behaviour), soft
+    # penalises it, off ignores the reservation entirely.  Measured on the
+    # native array_add routing, hard reservation rejects 9 of 23 edges that the
+    # mapper routes and the network simulates correctly, so soft is the default.
+    _out_mode = os.environ.get("MRRG_OUT_RESERVE", "soft")
+    _out_pen_keys = []
     for ei, sp in enumerate(specs):
         for (u, v) in list(edge_arcs[ei]):
             if edge_arcs[ei][(u, v)]:
                 continue
             _o = _owner_out.get(v)
             if _o is not None and _o != sp["src"]:
-                del edge_arcs[ei][(u, v)]
+                if _out_mode == "hard":
+                    del edge_arcs[ei][(u, v)]
+                elif _out_mode == "soft":
+                    _out_pen_keys.append((ei, (u, v)))
     _xbar_owner = {}
     for n in nodes_raw.values():
         if n.idx not in pins:
@@ -346,6 +356,11 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
             if _o is not None and _o != sp["dst"]:
                 xbar_pen.append(flow[ei][(u, v)])
 
+    # PIN: force a reference routing and ask whether the model accepts it.
+    if os.environ.get("MRRG_PIN_SOL"):
+        _pin_reference(model, os.environ["MRRG_PIN_SOL"], specs, edge_arcs, flow,
+                       all_arcs, ii, src_name, meta)
+
     # y[producer][node]: is this producer readable at that port/cycle
     producer_of = [sp["src"] for sp in specs]
     y = {}
@@ -373,13 +388,54 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
                        sp["src_port"][2], src_name))
             _mine.add((sp["dst_port"][0], sp["dst_port"][1],
                        sp["dst_port"][2], meta["sinks"][sp["operand"]]))
-        for nd in _freeze["nodes"] - _mine:
-            if nd in users:
-                model.Add(sum(users[nd]) == 0)
+        # FREEZE_OWNER: a frozen port is closed to other producers only; the
+        # same producer may share its own fan-out trunk (multicast).
+        for (p, nd), var in y.items():
+            if nd in _mine:
+                continue
+            _own = _freeze["owner"].get(nd)
+            if _own is not None and p not in _own:
+                model.Add(var == 0)
     _cap = int(os.environ.get("MRRG_CAP", "1"))  # MRRG_CAP: diagnostic knob
     for nd, vs in users.items():
         if len(vs) > 1:
             model.Add(sum(vs) <= _cap)
+
+    # EXPLAIN: compare a reference routing against the filtered model.
+    if os.environ.get("MRRG_EXPLAIN_SOL"):
+        _explain(os.environ["MRRG_EXPLAIN_SOL"], specs, edge_arcs, all_arcs, ii,
+                 src_name, meta)
+
+    # BALANCE: one absolute schedule.  k[n] counts whole II periods of node n.
+    _bal = os.environ.get("MRRG_BALANCE", "1") != "0"
+    _bal_mem = mem_pe_set(arch)
+    _k = {}
+    _reg_vars = {}
+    _broken = []
+
+    def _kv(n):
+        if n not in _k:
+            _k[n] = model.NewIntVar(0, 64, "k_%d" % n)
+        return _k[n]
+
+    def _base_of(sp):
+        px, py, pt = pins[sp["src"]]
+        lat = lat_of(arch, nodes_raw[sp["src"]].op, (px, py) in _bal_mem)
+        return sp["dst_port"][2] - (pt + lat)
+
+    if _bal and _freeze:
+        _by_edge = {}
+        for _sp in _all_specs:
+            _by_edge.setdefault((_sp["src"], _sp["dst"]), _sp)
+        for _r in _freeze["routes"]:
+            _sp = _by_edge.get((_r["src"], _r["dst"]))
+            if _sp is None:
+                continue
+            _p = _r["path"]
+            _d = sum(1 for _i in range(1, len(_p))
+                     if (_p[_i][2] - _p[_i - 1][2]) % ii == 1)
+            model.Add(_base_of(_sp) + ii * (_kv(_sp["dst"]) - _kv(_sp["src"])
+                                             + int(_sp.get("nextiter") or 0)) == _d)
 
     # flow conservation, plus the cycle budget each edge must spend
     for ei, sp in enumerate(specs):
@@ -412,6 +468,75 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
         # same modulo II but collides with resident ops.
         regs_here = [flow[ei][(u, v)] for (u, v) in edge_arcs[ei]
                      if edge_arcs[ei][(u, v)]]
+        # CIRCUIT: the used arcs of an edge form one simple source -> sink path
+        # (see tools/ilp/patch_circuit.py).
+        if os.environ.get("MRRG_CIRCUIT", "1") != "0":
+            _snk = (dx, dy, dt, meta["sinks"][sp["operand"]])
+            _ids, _carcs = {}, []
+            for (u, v) in edge_arcs[ei]:
+                for _nd in (u, v):
+                    if _nd not in _ids:
+                        _ids[_nd] = len(_ids)
+                _carcs.append((_ids[u], _ids[v], flow[ei][(u, v)]))
+            if src_node in _ids and _snk in _ids:
+                for _nd, _i in _ids.items():
+                    if _nd != src_node and _nd != _snk:
+                        _carcs.append((_i, _i, model.NewBoolVar(
+                            "skip_%d_%d" % (ei, _i))))
+                _carcs.append((_ids[_snk], _ids[src_node], True))
+                model.AddCircuit(_carcs)
+        # HOPS: at most MRRG_MAX_HOPS PE-to-PE hops inside one clock cycle
+        # (see tools/ilp/patch_hops.py; the mapper's own bound is 4).
+        _mh = int(os.environ.get("MRRG_MAX_HOPS", "4"))
+        if _mh > 0:
+            _h = {}
+            for (u, v) in edge_arcs[ei]:
+                for _nd in (u, v):
+                    if _nd not in _h:
+                        _h[_nd] = model.NewIntVar(0, _mh, "h_%d_%d" % (ei, len(_h)))
+                _f = flow[ei][(u, v)]
+                if edge_arcs[ei][(u, v)]:
+                    model.Add(_h[v] == 0).OnlyEnforceIf(_f)
+                elif (u[0], u[1]) != (v[0], v[1]):
+                    model.Add(_h[v] == _h[u] + 1).OnlyEnforceIf(_f)
+                else:
+                    model.Add(_h[v] == _h[u]).OnlyEnforceIf(_f)
+            if src_node in _h:
+                model.Add(_h[src_node] == 0)
+            # HOPS_CUT: r register steps split a path into r + 1 segments.
+            _inter = [flow[ei][(u, v)] for (u, v) in edge_arcs[ei]
+                      if not edge_arcs[ei][(u, v)] and (u[0], u[1]) != (v[0], v[1])]
+            _rg = [flow[ei][(u, v)] for (u, v) in edge_arcs[ei]
+                   if edge_arcs[ei][(u, v)]]
+            if _inter:
+                model.Add(sum(_inter) <= _mh * (sum(_rg) + 1))
+        # LAP: forbid detached register cycles (see tools/ilp/patch_lap.py).
+        if _bal and os.environ.get("MRRG_LAP", "0") != "0":
+            _q = {}
+            for (u, v) in edge_arcs[ei]:
+                for _nd in (u, v):
+                    if _nd not in _q:
+                        _q[_nd] = model.NewIntVar(0, max_wrap + 2,
+                                                  "q_%d_%d" % (ei, len(_q)))
+                _inc = 1 if (edge_arcs[ei][(u, v)]
+                             and (u[2] - st) % ii == ii - 1) else 0
+                model.Add(_q[v] == _q[u] + _inc).OnlyEnforceIf(flow[ei][(u, v)])
+            if src_node in _q:
+                model.Add(_q[src_node] == 0)
+        _reg_vars[ei] = regs_here
+        if _bal:
+            model.Add(_base_of(sp) + ii * (_kv(sp["dst"]) - _kv(sp["src"])
+                                            + int(sp.get("nextiter") or 0))
+                      == sum(regs_here))
+            # REG_HOLD: a net cannot keep one physical register for a whole II.
+            _per_reg = {}
+            for (u, v) in edge_arcs[ei]:
+                if edge_arcs[ei][(u, v)]:
+                    _per_reg.setdefault((u[0], u[1], u[3]), []).append(
+                        flow[ei][(u, v)])
+            for _vs in _per_reg.values():
+                if len(_vs) >= ii:
+                    model.Add(sum(_vs) <= ii - 1)
         need = (dt - st) % ii
         _wfix = (_wrap_file.get((sp["src"], sp["dst"]))
                  if _wrap_file else None)
@@ -445,6 +570,10 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
     # result (4->5 and 20->19) were re-routed through occupied PEs purely because
     # a plain arc count is lower (11 steps vs 19), and the five edges the mapper
     # refused outright were the same shape.
+    _out_cost = int(os.environ.get("MRRG_OUT_COST", "1000"))
+    out_pen = [flow[ei][(u, v)] for (ei, (u, v)) in _out_pen_keys
+               if (u, v) in flow[ei]]
+    _out_term = _out_cost * sum(out_pen) if out_pen else 0
     bypass_cost = int(os.environ.get("MRRG_BYPASS_COST", "1000"))
     bypass_f = [flow[ei][(u, v)] for ei in range(len(specs))
                 for (u, v) in edge_arcs[ei] if not edge_arcs[ei][(u, v)]]
@@ -461,12 +590,18 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
     xbar_cost = int(os.environ.get("MRRG_XBAR_PENALTY", "1000000"))
     reg_cost = int(os.environ.get("MRRG_REG_COST", "50"))
     model.Minimize(bypass_cost * sum(bypass_f) + reg_cost * sum(reg_f)
-                   + xbar_cost * sum(xbar_pen) + sum(all_f))
+                   + xbar_cost * sum(xbar_pen) + _out_term + sum(all_f))
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = float(time_limit)
-    solver.parameters.num_search_workers = 1
-    solver.parameters.random_seed = 0
+    # SOLVER_KNOBS: see tools/ilp/patch_solver_knobs.py
+    _workers = int(os.environ.get("MRRG_WORKERS", "8"))
+    solver.parameters.num_search_workers = _workers
+    solver.parameters.random_seed = int(os.environ.get("CP_SAT_SEED", "0"))
+    if _workers > 1 and os.environ.get("MRRG_INTERLEAVE", "1") != "0":
+        solver.parameters.interleave_search = True
+    if os.environ.get("MRRG_FIRST", "0") != "0":
+        solver.parameters.stop_after_first_solution = True
     t0 = time.time()
     status = solver.Solve(model)
     wall = time.time() - t0
@@ -509,6 +644,15 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
             "regs": sum(1 for a, b in zip(path, path[1:])
                         if all_arcs.get((a, b)) == 1),
         })
+        # PATH_CHECK: the path must carry every register the model paid for.
+        _paid = sum(solver.Value(_v) for _v in _reg_vars.get(ei, []))
+        if result["routes"][-1]["regs"] != _paid:
+            _broken.append("%d>%d path has %d register step(s), model paid %d"
+                           % (sp["src"], sp["dst"],
+                              result["routes"][-1]["regs"], _paid))
+    if _broken:
+        result["status"] = "INVALID"
+        result["error"] = "detached register cycle: " + "; ".join(_broken[:4])
     if _freeze:
         result["routes"] = list(result["routes"]) + _freeze["routes"]
         result["frozen"] = len(_freeze["routes"])
@@ -539,11 +683,14 @@ def _load_freeze(path, ii):
     with io.open(path, encoding="utf-8") as fh:
         sol = json.load(fh)
     edges, nodes, routes = set(), set(), []
+    owner = {}  # FREEZE_OWNER: port -> producers already using it
     for r in sol.get("routing", []):
         steps = []
         for st in r.get("path", []):
             x, y, t, port = st
             nodes.add((int(x), int(y), int(t) % ii, port))
+            owner.setdefault((int(x), int(y), int(t) % ii, port),
+                             set()).add(r["src"])
             steps.append([int(x), int(y), int(t), port])
         if not steps:
             continue
@@ -557,8 +704,152 @@ def _load_freeze(path, ii):
                        "regs": regs})
     if not edges:
         return None
-    return {"edges": edges, "nodes": nodes, "routes": routes}
+    return {"edges": edges, "nodes": nodes, "routes": routes,
+            "owner": owner}
 
+
+
+
+def _pin_reference(model, path, specs, edge_arcs, flow, all_arcs, ii, src_name, meta):
+    with open(path) as fh:
+        ref = json.load(fh)
+    only = os.environ.get("MRRG_PIN_ONLY")
+    only = set(only.split(",")) if only else None
+    by = {}
+    for r in ref.get("routing", []):
+        by.setdefault((r["src"], r["dst"]), []).append(r)
+    adj = {}
+    for (u, v), c in all_arcs.items():
+        if c == 0 and u[:3] == v[:3]:
+            adj.setdefault(u, []).append(v)
+
+    def bridge(a, b):
+        # shortest zero-cost walk inside one PE slot, at most 3 arcs
+        frontier = [[a]]
+        for _ in range(3):
+            nxt = []
+            for w in frontier:
+                for v in adj.get(w[-1], []):
+                    if v == b:
+                        return w[1:] + [b]
+                    nxt.append(w + [v])
+            frontier = nxt
+        return None
+
+    pinned = outside = 0
+    for ei, sp in enumerate(specs):
+        tag = "%d>%d" % (sp["src"], sp["dst"])
+        if only is not None and tag not in only:
+            continue
+        sink = meta["sinks"][sp["operand"]]
+        cands = by.get((sp["src"], sp["dst"]), [])
+        r = None
+        for c in cands:
+            if c["path"] and c["path"][-1][3] == sink:
+                r = c
+        if r is None and cands:
+            r = cands[0]
+        if r is None:
+            print("PIN %-14s no reference route" % tag)
+            outside += 1
+            continue
+        nodes = [(p[0], p[1], p[2] % ii, p[3]) for p in r["path"]]
+        s_node = (sp["src_port"][0], sp["src_port"][1], sp["src_port"][2], src_name)
+        if nodes and nodes[0][3].endswith(".DP0.T"):
+            nodes = nodes[1:]
+        if not nodes or nodes[0] != s_node:
+            nodes = [s_node] + nodes
+        walk, why = [nodes[0]], None
+        for b in nodes[1:]:
+            a = walk[-1]
+            if (a, b) in all_arcs:
+                walk.append(b)
+                continue
+            mid = bridge(a, b)
+            if mid is None:
+                why = "no arc %s -> %s" % (a, b)
+                break
+            walk.extend(mid)
+        on = set(zip(walk, walk[1:]))
+        if why is None:
+            for arc in on:
+                if arc not in edge_arcs[ei]:
+                    why = "arc filtered out of the model: %s -> %s" % arc
+                    break
+        if why is not None:
+            print("PIN %-14s %s" % (tag, why))
+            outside += 1
+            continue
+        for arc, var in flow[ei].items():
+            model.Add(var == (1 if arc in on else 0))
+        pinned += 1
+    print("PIN summary: pinned %d edge(s), %d could not be expressed" % (pinned, outside))
+
+def _explain(path, specs, edge_arcs, all_arcs, ii, src_name, meta):
+    with open(path) as fh:
+        ref = json.load(fh)
+    by = {}
+    for r in ref.get("routing", []):
+        by.setdefault((r["src"], r["dst"]), []).append(r)
+    bad = 0
+    owner = {}
+    for ei, sp in enumerate(specs):
+        cands = by.get((sp["src"], sp["dst"]), [])
+        sink = meta["sinks"][sp["operand"]]
+        r = None
+        for c in cands:
+            if c["path"] and c["path"][-1][3].replace(".", "_") == sink.replace(".", "_"):
+                r = c
+        if r is None and cands:
+            r = cands[0]
+        tag = "%d>%d[%s]" % (sp["src"], sp["dst"], sp["operand"])
+        if r is None:
+            print("EXPLAIN %-16s no reference route" % tag)
+            bad += 1
+            continue
+        nodes = [(p[0], p[1], p[2] % ii, p[3]) for p in r["path"]]
+        s_node = (sp["src_port"][0], sp["src_port"][1], sp["src_port"][2], src_name)
+        d_node = (sp["dst_port"][0], sp["dst_port"][1], sp["dst_port"][2], sink)
+        notes = []
+        if nodes[0] != s_node:
+            notes.append("starts at %s, model source is %s" % (nodes[0], s_node))
+            nodes = [s_node] + nodes
+        if nodes[-1] != d_node:
+            notes.append("ends at %s, model sink is %s" % (nodes[-1], d_node))
+        regs = 0
+        _fix = []
+        for a, b in zip(nodes, nodes[1:]):
+            if (a, b) in all_arcs or a == b:
+                _fix.append(a)
+                continue
+            # the route names FU ports (`FU0.DP0_I1`) but may print the datapath
+            # port (`FU0.DP0.I1`); the MRRG always holds the FU-level name.
+            _mid = (a[0], a[1], a[2], a[3].replace(".DP0.", ".DP0_"))
+            _farb = (b[0], b[1], b[2], b[3].replace(".DP0.", ".DP0_"))
+            if (_mid, _farb) in all_arcs:
+                _fix.append(_mid)
+            else:
+                _fix.append(a)
+        _fix.append(nodes[-1])
+        nodes = _fix
+        for a, b in zip(nodes, nodes[1:]):
+            if (a, b) in edge_arcs[ei]:
+                regs += 1 if edge_arcs[ei][(a, b)] else 0
+            elif (a, b) in all_arcs:
+                notes.append("arc filtered out: %s -> %s" % (a, b))
+            else:
+                notes.append("arc not in MRRG: %s -> %s" % (a, b))
+        for nd in nodes[1:-1]:
+            o = owner.setdefault(nd, sp["src"])
+            if o != sp["src"]:
+                notes.append("node %s also used by producer %d" % (nd, o))
+        if notes:
+            bad += 1
+            print("EXPLAIN %-16s %s" % (tag, notes[0]))
+            for n in notes[1:4]:
+                print("EXPLAIN %-16s %s" % ("", n))
+    print("EXPLAIN summary: %d of %d reference edge(s) are outside the model"
+          % (bad, len(specs)))
 
 
 def main(argv=None):

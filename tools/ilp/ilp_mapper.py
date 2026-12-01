@@ -474,6 +474,13 @@ def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
                 if arr:
                     model.Add(sum(arr) <= arrival_cap)
 
+    # PLACE_BALANCE: absolute iteration index of every node, T = phase + II*k
+    _bal = __import__("os").environ.get("ILP_BALANCE", "1") != "0"
+    _bal_wrap = int(__import__("os").environ.get("ILP_MAX_WRAP", "2"))
+    k_var = {}
+    if _bal:
+        for _n in nodes.values():
+            k_var[_n.idx] = model.NewIntVar(0, 4 * len(nodes) + 4, "k_%d" % _n.idx)
     hop_vars = []
     delay_vars = []
     for n in nodes.values():
@@ -520,14 +527,20 @@ def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
                                 continue
                             tv = (tu + lat + dd + nextiter * ii) % ii
                             tuples.append(
-                                (pe_index[pu], tu, pe_index[pv], tv, hh, dd)
+                                (pe_index[pu], tu, pe_index[pv], tv, hh, dd, lat)
                             )
             if not tuples:
                 return None, "edge %d->%d has no feasible (pe,phase) pair" % (n.idx, v)
+            # PLACE_BALANCE: the producer latency is part of the tuple (it depends on the column)
+            _lv = model.NewIntVar(0, 16, "l_%d_%d" % (n.idx, v))
             model.AddAllowedAssignments(
-                [pe_var[n.idx], ph_var[n.idx], pe_var[v], ph_var[v], h, d],
+                [pe_var[n.idx], ph_var[n.idx], pe_var[v], ph_var[v], h, d, _lv],
                 tuples,
             )
+            if _bal and _t != "PS":
+                _wv = model.NewIntVar(0, _bal_wrap, "w_%d_%d" % (n.idx, v))
+                model.Add(ph_var[v] - ph_var[n.idx] - _lv - d
+                          + ii * (k_var[v] - k_var[n.idx] + nextiter - _wv) == 0)
 
     # Wire pressure first (hops), then route cycles -- both are proxies for how
     # hard this placement will be for the real router.
