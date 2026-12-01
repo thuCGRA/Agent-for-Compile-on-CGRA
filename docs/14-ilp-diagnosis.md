@@ -794,3 +794,231 @@ incumbent，不能作为逐边回归输入。最终实测：
 本轮不是“修复某个仿真残差”，而是把 §13 发现的隐式协议变成带版本、带不变量、
 带负对照的显式接口。剩余 array_add/conv2 的值错误仍要查谓词与操作数有效性，
 不能再归因于 wrap 记账。
+
+## 15. 拆分放置与布线会损失什么：三次实验（2026-12-01）
+
+§14 让绝对周期变成显式数据之后，还剩下一个更基本的问题：把 native 的
+"放置 + 布线"拆成两步，到底丢了什么？下面三个实验都只跑 array_add（20 节点，
+II=4），因为它是唯一一个"单边就能复现全部 20 个错值"的样本。
+
+### 15.1 拆分本身没有改动放置
+
+把 `tools/pipe/placing.py` 的 `astar` 后端输出与 native 的 routeInfo 逐点比对：
+
+| kernel | native II | PF placer II | 放置 (x,y,t) 相同 |
+| --- | ---: | ---: | ---: |
+| array_add | 4 | 4 | 20/20 |
+| conv2 | 4 | 4 | 22/22 |
+| mac | 4 | 4 | 22/22 |
+| gemm | 9 | 9 | 49/49 |
+| sum | 4 | 4 | 18/18 |
+| fir | 4 | 4 | 21/21 |
+
+所以 `PF+PF` 与 `native` 的差别**全部**在布线阶段，不是放置质量。原因是
+native 的 `t` 本身是布线的产物：`estimateRouting` 在挑候选 DataPath 时就带
+布线前视（`minLatDestVal_prime = minLatDests[dest] + ii * i`），而注入模式把
+`t` 当输入，只能反推延迟。
+
+### 15.2 L1 丢失的信息可以量化
+
+`tools/ilp/wrap_info.py` 对每条边算出 native 实际花了几个整 II 的寄存器等待，
+和"注入模式必然取的最小值"比较：
+
+```text
+kernel            II  edges  需要非最小 wrap 的边  最大多绕
+array_add          4    23            2              1
+array_cond         4    32            3              2
+conv2              4    25            2              1
+fir                4    24            3              1
+gemm               9    68            0              0
+gemm_w1            4    29            3              2
+hpcg               4    29            3              1
+mac                4    27            3              1
+microspeech_1      4    29            3              2
+microspeech_2      8    74            3              2
+microspeech_4      8    69            0              0
+mults1             4    31            3              2
+mults2             4    43            3              2
+sum                4    22            0              0
+trmm               4    12            1              1
+```
+
+9 个 kernel、32 条边携带 `(x,y,t)` 表达不了的信息。`array_add` 的两条正是
+`4>5(b=1, 最小 0)` 与 `20018>20017(b=1, 最小 0)`。
+
+### 15.3 把参考延迟钉回去，不够
+
+`MRRG_WRAP_FILE`（`tools/ilp/wrap_file.py` 生成）让路由器按参考解的每边 wrap
+求解 `sum(regs) == need + w*ii`：
+
+| 设置 | 结果 |
+| --- | --- |
+| 全部 23 条边都钉住 | `INFEASIBLE`（1.8 s） |
+| 只钉 `4>5` | `FEASIBLE 33 regs`，仿真撞 `CGRATile.cpp:184 Assertion '!(I1isvalid && I2isvalid)'` |
+| 钉 `4>5` + `20018>20017` | `FEASIBLE 25 regs`，仿真 `223/20` |
+| 不钉（对照组） | `224/19` |
+
+**延迟对不上不是根因。** 钉住延迟之后错值照旧，说明真正起作用的不是"等几拍"，
+而是"在哪个 PE 的寄存器里等、经过谁的交叉开关"。
+
+### 15.4 冻结 + 修复：把问题缩到一条边
+
+新增 `MRRG_FREEZE_SOL`（`tools/ilp/patch_freeze.py`）：读一份 L2 参考解，把其中
+的边从模型里摘掉、并把这些边占用的 `(x, y, t, port)` 硬预留，只对剩下的边求解。
+输出是"参考边 + 新边"的合并结果。这是给进化算法/agent 用的修复原语——改一个
+节点时，其余部分必须逐字节不变。
+
+用参考解冻结 22 条边，只放开 1 条：
+
+| 放开哪条 | 路由结果 | 仿真 |
+| --- | --- | --- |
+| `20018 -> 20017` | 25 regs，0.9 s | **`243/0` PASS** |
+| `4 -> 5` | 9 regs，0.9 s | `223/20` |
+| 两条都放开 | 9 regs，0.9 s | `223/20` |
+
+**这是本轮最重要的结果**：给足上下文，路由器能正确修复一条边（`20018>20017`
+从"参考的 20 步 8 regs"换成"26 步"仍然 `243/0`）；而 `4 -> 5` 无论怎么解都错。
+
+对照 §15.2：`4 -> 5` 是 `b=1` 的边（参考在生产者 `(2,0)` 的 TREG 里连停 4 拍）。
+模型允许寄存器等待，但 `MRRG_REG_COST=50` 让它偏好更短的解，且它选择的替代
+路线语义上是坏的。所以缺的不是"能否等"，而是"必须在哪里等"这条约束——它对应
+的硬件事实还没有被建模出来。
+
+### 15.5 复现命令
+
+```bash
+# 量化 L1 丢失的 wrap
+.venv/bin/python tools/ilp/wrap_info.py array_add conv2 mac gemm
+# 生成参考 wrap 并钉住
+.venv/bin/python tools/ilp/wrap_file.py out/array_add /tmp/wrap_aa.txt
+MRRG_WRAP_FILE=/tmp/wrap_aa.txt .venv/bin/python tools/pipe/run.py \
+    --kernel out/array_add --placer baseline --router mrrg --ii 4 --allow-long
+# 冻结除一条边以外的全部，修复那一条
+MRRG_FREEZE_SOL=/tmp/aa_fz_4_5.json .venv/bin/python tools/ilp/mrrg_router.py \
+    --dfg out/array_add/dfg.xml --arch out/array_add/arch.json \
+    --pins /tmp/aa.pins --ii 4 --max-wrap 2 -o /tmp/aa_r_4_5.json
+.venv/bin/python tools/pipe/apply_routes.py --sol /tmp/aa_l1b.json \
+    --routes /tmp/aa_r_4_5.json -o /tmp/aa_s_4_5.json
+.venv/bin/python tools/sol/evaluate.py --kernel out/array_add --sol /tmp/aa_s_4_5.json
+```
+
+### 15.6 顺带确认：L1 重解是确定性的
+
+同一份 L1 解让 mapper 的 A* 重布五次，`*_binary.bin` 的 sha256 前 16 位五次
+都是 `2101c11aa96a3ded`。所以 §5 的表里 `PF+PF` 的数值可以复现，`native` 与
+`PF+PF` 之间的差距是结构性的，不是随机噪声。这一点必须先确认，否则后面任何
+对比都没有意义。
+
+## 15. 拆分放置与布线会损失什么：三次实验（2026-12-01）
+
+§14 让绝对周期变成显式数据之后，还剩下一个更基本的问题：把 native 的
+"放置 + 布线"拆成两步，到底丢了什么？下面三个实验都只跑 array_add（20 节点，
+II=4），因为它是唯一一个"单边就能复现全部 20 个错值"的样本。
+
+### 15.1 拆分本身没有改动放置
+
+把 `tools/pipe/placing.py` 的 `astar` 后端输出与 native 的 routeInfo 逐点比对：
+
+| kernel | native II | PF placer II | 放置 (x,y,t) 相同 |
+| --- | ---: | ---: | ---: |
+| array_add | 4 | 4 | 20/20 |
+| conv2 | 4 | 4 | 22/22 |
+| mac | 4 | 4 | 22/22 |
+| gemm | 9 | 9 | 49/49 |
+| sum | 4 | 4 | 18/18 |
+| fir | 4 | 4 | 21/21 |
+
+所以 `PF+PF` 与 `native` 的差别**全部**在布线阶段，不是放置质量。原因是
+native 的 `t` 本身是布线的产物：`estimateRouting` 在挑候选 DataPath 时就带
+布线前视（`minLatDestVal_prime = minLatDests[dest] + ii * i`），而注入模式把
+`t` 当输入，只能反推延迟。
+
+### 15.2 L1 丢失的信息可以量化
+
+`tools/ilp/wrap_info.py` 对每条边算出 native 实际花了几个整 II 的寄存器等待，
+和"注入模式必然取的最小值"比较：
+
+```text
+kernel            II  edges  需要非最小 wrap 的边  最大多绕
+array_add          4    23            2              1
+array_cond         4    32            3              2
+conv2              4    25            2              1
+fir                4    24            3              1
+gemm               9    68            0              0
+gemm_w1            4    29            3              2
+hpcg               4    29            3              1
+mac                4    27            3              1
+microspeech_1      4    29            3              2
+microspeech_2      8    74            3              2
+microspeech_4      8    69            0              0
+mults1             4    31            3              2
+mults2             4    43            3              2
+sum                4    22            0              0
+trmm               4    12            1              1
+```
+
+9 个 kernel、32 条边携带 `(x,y,t)` 表达不了的信息。`array_add` 的两条正是
+`4>5(b=1, 最小 0)` 与 `20018>20017(b=1, 最小 0)`。
+
+### 15.3 把参考延迟钉回去，不够
+
+`MRRG_WRAP_FILE`（`tools/ilp/wrap_file.py` 生成）让路由器按参考解的每边 wrap
+求解 `sum(regs) == need + w*ii`：
+
+| 设置 | 结果 |
+| --- | --- |
+| 全部 23 条边都钉住 | `INFEASIBLE`（1.8 s） |
+| 只钉 `4>5` | `FEASIBLE 33 regs`，仿真撞 `CGRATile.cpp:184 Assertion '!(I1isvalid && I2isvalid)'` |
+| 钉 `4>5` + `20018>20017` | `FEASIBLE 25 regs`，仿真 `223/20` |
+| 不钉（对照组） | `224/19` |
+
+**延迟对不上不是根因。** 钉住延迟之后错值照旧，说明真正起作用的不是"等几拍"，
+而是"在哪个 PE 的寄存器里等、经过谁的交叉开关"。
+
+### 15.4 冻结 + 修复：把问题缩到一条边
+
+新增 `MRRG_FREEZE_SOL`（`tools/ilp/patch_freeze.py`）：读一份 L2 参考解，把其中
+的边从模型里摘掉、并把这些边占用的 `(x, y, t, port)` 硬预留，只对剩下的边求解。
+输出是"参考边 + 新边"的合并结果。这是给进化算法/agent 用的修复原语——改一个
+节点时，其余部分必须逐字节不变。
+
+用参考解冻结 22 条边，只放开 1 条：
+
+| 放开哪条 | 路由结果 | 仿真 |
+| --- | --- | --- |
+| `20018 -> 20017` | 25 regs，0.9 s | **`243/0` PASS** |
+| `4 -> 5` | 9 regs，0.9 s | `223/20` |
+| 两条都放开 | 9 regs，0.9 s | `223/20` |
+
+**这是本轮最重要的结果**：给足上下文，路由器能正确修复一条边（`20018>20017`
+从"参考的 20 步 8 regs"换成"26 步"仍然 `243/0`）；而 `4 -> 5` 无论怎么解都错。
+
+对照 §15.2：`4 -> 5` 是 `b=1` 的边（参考在生产者 `(2,0)` 的 TREG 里连停 4 拍）。
+模型允许寄存器等待，但 `MRRG_REG_COST=50` 让它偏好更短的解，且它选择的替代
+路线语义上是坏的。所以缺的不是"能否等"，而是"必须在哪里等"这条约束——它对应
+的硬件事实还没有被建模出来。
+
+### 15.5 复现命令
+
+```bash
+# 量化 L1 丢失的 wrap
+.venv/bin/python tools/ilp/wrap_info.py array_add conv2 mac gemm
+# 生成参考 wrap 并钉住
+.venv/bin/python tools/ilp/wrap_file.py out/array_add /tmp/wrap_aa.txt
+MRRG_WRAP_FILE=/tmp/wrap_aa.txt .venv/bin/python tools/pipe/run.py \
+    --kernel out/array_add --placer baseline --router mrrg --ii 4 --allow-long
+# 冻结除一条边以外的全部，修复那一条
+MRRG_FREEZE_SOL=/tmp/aa_fz_4_5.json .venv/bin/python tools/ilp/mrrg_router.py \
+    --dfg out/array_add/dfg.xml --arch out/array_add/arch.json \
+    --pins /tmp/aa.pins --ii 4 --max-wrap 2 -o /tmp/aa_r_4_5.json
+.venv/bin/python tools/pipe/apply_routes.py --sol /tmp/aa_l1b.json \
+    --routes /tmp/aa_r_4_5.json -o /tmp/aa_s_4_5.json
+.venv/bin/python tools/sol/evaluate.py --kernel out/array_add --sol /tmp/aa_s_4_5.json
+```
+
+### 15.6 顺带确认：L1 重解是确定性的
+
+同一份 L1 解让 mapper 的 A* 重布五次，`*_binary.bin` 的 sha256 前 16 位五次
+都是 `2101c11aa96a3ded`。所以 §5 的表里 `PF+PF` 的数值可以复现，`native` 与
+`PF+PF` 之间的差距是结构性的，不是随机噪声。这一点必须先确认，否则后面任何
+对比都没有意义。

@@ -30,6 +30,7 @@ usage: mrrg_router.py --dfg X.xml --arch arch.json --pins pins.txt --ii 4
 
 import argparse
 import os
+import io
 import json
 import sys
 import time
@@ -201,6 +202,17 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
     all_nodes, all_arcs, meta = mrrg.build(arch, ii)
     src_name = meta["source"]
     specs = build_specs(nodes_raw, arch, pins, ii)
+    # WRAP_FILE: optional per-edge wrap pins for delay replay.
+    _wrap_file = _read_wrap_file(os.environ.get("MRRG_WRAP_FILE"))
+    # FREEZE: pin the reference edges and solve only for the remaining ones.
+    _freeze = _load_freeze(os.environ.get("MRRG_FREEZE_SOL"), ii)
+    if _freeze:
+        specs = [sp for sp in specs
+                 if (sp["src"], sp["dst"]) not in _freeze["edges"]]
+        if not specs:
+            return {"status": "FROZEN", "wall": 0.0, "edges": 0,
+                    "frozen": len(_freeze["routes"]),
+                    "routes": list(_freeze["routes"])}
     if not specs:
         raise RouterError("no edge to route (empty placement?)")
 
@@ -351,6 +363,19 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
     users = {}
     for (p, nd), var in y.items():
         users.setdefault(nd, []).append(var)
+    if _freeze:
+        # A frozen edge already owns the ports it visits, so a free edge may not
+        # use them.  A producer's output port and a consumer's operand port are
+        # multicast, so the free edges' own endpoints stay allowed.
+        _mine = set()
+        for sp in specs:
+            _mine.add((sp["src_port"][0], sp["src_port"][1],
+                       sp["src_port"][2], src_name))
+            _mine.add((sp["dst_port"][0], sp["dst_port"][1],
+                       sp["dst_port"][2], meta["sinks"][sp["operand"]]))
+        for nd in _freeze["nodes"] - _mine:
+            if nd in users:
+                model.Add(sum(users[nd]) == 0)
     _cap = int(os.environ.get("MRRG_CAP", "1"))  # MRRG_CAP: diagnostic knob
     for nd, vs in users.items():
         if len(vs) > 1:
@@ -388,8 +413,13 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
         regs_here = [flow[ei][(u, v)] for (u, v) in edge_arcs[ei]
                      if edge_arcs[ei][(u, v)]]
         need = (dt - st) % ii
+        _wfix = (_wrap_file.get((sp["src"], sp["dst"]))
+                 if _wrap_file else None)
         if regs_here:
-            if max_wrap > 0:
+            if _wfix is not None:
+                # WRAP_FILE: force the reference absolute delay.
+                model.Add(sum(regs_here) == need + _wfix * ii)
+            elif max_wrap > 0:
                 wv = model.NewIntVar(0, max_wrap, "w_%d" % ei)
                 model.Add(sum(regs_here) == need + wv * ii)
                 # WRAP_POLICY: how many whole II periods a value may spend in
@@ -479,7 +509,56 @@ def solve(dfg, arch_path, pins, ii, slack=1, time_limit=60, max_regs=None,
             "regs": sum(1 for a, b in zip(path, path[1:])
                         if all_arcs.get((a, b)) == 1),
         })
+    if _freeze:
+        result["routes"] = list(result["routes"]) + _freeze["routes"]
+        result["frozen"] = len(_freeze["routes"])
     return result
+
+
+def _read_wrap_file(path):
+    """Read `src dst wrap` lines into {(src, dst): wrap}."""
+    if not path:
+        return {}
+    out = {}
+    with io.open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            parts = line.split()
+            if len(parts) < 3:
+                continue
+            out[(int(parts[0]), int(parts[1]))] = int(parts[2])
+    return out
+
+
+def _load_freeze(path, ii):
+    """Read an L2 solution and split it into (edges, occupied nodes, routes)."""
+    if not path:
+        return None
+    with io.open(path, encoding="utf-8") as fh:
+        sol = json.load(fh)
+    edges, nodes, routes = set(), set(), []
+    for r in sol.get("routing", []):
+        steps = []
+        for st in r.get("path", []):
+            x, y, t, port = st
+            nodes.add((int(x), int(y), int(t) % ii, port))
+            steps.append([int(x), int(y), int(t), port])
+        if not steps:
+            continue
+        edges.add((r["src"], r["dst"]))
+        # A register crossing is a `*_RO` step followed by the matching `*_RI`
+        # step; counting `_RO` ports alone over-counts by one per edge.
+        regs = sum(1 for a, b in zip(steps, steps[1:])
+                   if str(a[3]).endswith("_RO") and str(b[3]).endswith("_RI"))
+        routes.append({"src": r["src"], "dst": r["dst"],
+                       "operand": r.get("operand", "I1"), "path": steps,
+                       "regs": regs})
+    if not edges:
+        return None
+    return {"edges": edges, "nodes": nodes, "routes": routes}
+
 
 
 def main(argv=None):
