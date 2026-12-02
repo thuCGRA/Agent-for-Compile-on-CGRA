@@ -1,0 +1,523 @@
+diff --git a/src/ArchPrecision.h b/src/ArchPrecision.h
+new file mode 100644
+index 0000000..e8ae096
+--- /dev/null
++++ b/src/ArchPrecision.h
+@@ -0,0 +1,6 @@
++#ifndef ARCHPRECISION_H
++#define ARCHPRECISION_H
++
++// #define ARCHI_16BIT
++
++#endif
+\ No newline at end of file
+diff --git a/src/CGRA.cpp b/src/CGRA.cpp
+index 5006699..eaea346 100644
+--- a/src/CGRA.cpp
++++ b/src/CGRA.cpp
+@@ -11,20 +11,24 @@
+ #include <iostream>
+ #include <cstdlib>
+ #include <assert.h>
++#include <utility>
++#include <algorithm>
++#include <numeric>
+ 
+ namespace HyCUBESim {
+ 
+-CGRA::CGRA(int SizeX, int SizeY,int type) {
++CGRA::CGRA(int SizeX, int SizeY,int type, int MemSize) {
+ 	// TODO Auto-generated constructor stub
+ 	sizeX = SizeX;
+ 	sizeY = SizeY;
++	MEM_SIZE = MemSize;
+ 
+ 	for (int y = 0; y < SizeY; ++y) {
+ 		for (int x = 0; x < SizeX; ++x) {
+ 			if(type == 1)
+-				CGRATiles[y][x] = new CGRATile(x,y,(x==0),&dmem);
++				CGRATiles[y][x] = new CGRATile(x,y,(x==0),&dmem, this);
+ 			else if(type == 2)
+-				CGRATiles[y][x] = new CGRATile(x,y,(x==0 or (x==SizeX-1)),&dmem);
++				CGRATiles[y][x] = new CGRATile(x,y,(x==0 or (x==SizeX-1)),&dmem,this);
+ 		}
+ 	}
+ 
+@@ -50,9 +54,20 @@ CGRA::CGRA(int SizeX, int SizeY,int type) {
+ 		}
+ 	}
+ 
++	for (int i = 0; i < MEM_SIZE; ++i) {
++		dmem[i]=0;
++	}
++
++	spm_read_count.resize(MEM_SIZE);
++    std::fill(spm_read_count.begin(), spm_read_count.end(), 0);
++
++	
++	spm_write_count.resize(MEM_SIZE);
++    std::fill(spm_write_count.begin(), spm_write_count.end(), 0);
++
+ }
+ 
+-int CGRA::parseCMEM(std::string CMEMFileName,int xdim, int ydim) {
++int CGRA::configCGRA(std::string CMEMFileName,int xdim, int ydim) {
+ 
+ 	std::ifstream cmemfile(CMEMFileName.c_str());
+ 	std::string line;
+@@ -84,7 +99,7 @@ int CGRA::parseCMEM(std::string CMEMFileName,int xdim, int ydim) {
+ 		    std::getline(iss,phyloc,',');
+ 		    std::getline(iss,op,',');
+ 
+-		    int y=i/ydim;
++		    int y=i/xdim;
+ 		    int x=i%xdim;
+ 
+ 		    LOG(SIMULATOR) << "T=" << t << ",Y=" << y << ",X=" << x << "," << op << "\n";
+@@ -181,7 +196,7 @@ int CGRA::parseDMEM(std::string DMEMFileName) {
+ 	}
+ }
+ 
+-int CGRA::parseDMEM(std::string DMEMFileName,std::string memallocFileName,int memsize) {
++int CGRA::parseDMEM(std::string DMEMFileName,std::string memallocFileName) {
+ 
+ 	std::ifstream dmemfile(DMEMFileName.c_str());
+ 	std::ifstream memallocfile(memallocFileName.c_str());
+@@ -193,7 +208,7 @@ int CGRA::parseDMEM(std::string DMEMFileName,std::string memallocFileName,int me
+ 	std::getline(dmemfile,line);
+ 	std::getline(memallocfile,line);
+ 
+-	for (int i = 0; i < memsize; ++i) {
++	for (int i = 0; i < MEM_SIZE; ++i) {
+ 		dmem[i]=0;
+ 	}
+ 	std::map<std::string, int> spm_base_addr;
+@@ -227,7 +242,9 @@ int CGRA::parseDMEM(std::string DMEMFileName,std::string memallocFileName,int me
+ 
+ 		addr = spm_base_addr[var_name]+atoi(offset.c_str());
+ 
+-		//LOG(SIMULATOR) << addr << "," << pre << "\n";
++		spm_allocation[var_name] = std::make_pair(spm_base_addr[var_name], addr);
++
++		LOG(SIMULATOR) << addr << "," << pre << "\n";
+ 		InterestedAddrList.push_back(addr);
+ 
+ 		dmem[(DataType)addr]=atoi(pre.c_str());
+@@ -235,13 +252,50 @@ int CGRA::parseDMEM(std::string DMEMFileName,std::string memallocFileName,int me
+ 		dmem_pre[(DataType)addr]=atoi(post.c_str());
+ 	}
+ #ifndef ARCHI_16BIT
+-	dmem[memsize-2]=1;//dmem[4094]=1;
+-	InterestedAddrList.push_back(memsize-2);//InterestedAddrList.push_back(4094);
++	dmem[MEM_SIZE-2]=1;//dmem[4094]=1;
++	InterestedAddrList.push_back(MEM_SIZE-2);//InterestedAddrList.push_back(4094);
+ #endif
+-//	LOG(SIMULATOR) << "Data Memory Content\n";
+-//	for (int i = 0; i < 4096; ++i) {
+-//		LOG(SIMULATOR) << i << "," << (int)dmem[i] << "\n";
+-//	}
++	LOG(SIMULATOR) << "Data Memory Content\n";
++	for (int i = 0; i < 4096; ++i) {
++		LOG(SIMULATOR) << i << "," << (int)dmem[i] << "\n";
++	}
++}
++
++//dmem is byte addressable memory, base_addr is the byte address
++//data size should be number of bytes
++void CGRA::writeDMEM(HyCUBESim::CGRA& cgraInstance, int base_addr, uint8_t* data, int data_size) {
++    for (int i = 0; i < data_size; ++i) {
++        cgraInstance.dmem[base_addr + i] = data[i];
++    }
++}
++
++void CGRA::readDMEM(HyCUBESim::CGRA& cgraInstance, int base_addr, uint8_t* data, int data_size) {
++    for (int i = 0; i < data_size; ++i) {
++        data[i] = cgraInstance.dmem[base_addr + i];
++
++    }
++}
++
++void CGRA::invokeCGRA(HyCUBESim::CGRA& cgraInstance) {
++    int count = 0;
++
++#ifdef ARCHI_16BIT
++    while (cgraInstance.dmem[MEM_SIZE - 2] == 0) {
++        cgraInstance.executeCycle(count);
++        count++;
++    }
++#else
++    while (cgraInstance.dmem[MEM_SIZE / 2 - 1] == 0) {
++        cgraInstance.executeCycle(count);
++        count++;
++    }
++#endif
++
++    // 20 cycles for epilogue
++    for (int i = 0; i < 20; i++) {
++        cgraInstance.executeCycle(count);
++        count++;
++    }
+ }
+ 
+ int CGRA::executeCycle(int kII) {
+@@ -258,6 +312,56 @@ int CGRA::executeCycle(int kII) {
+ 		}
+ 	}
+ }
++
++void CGRA::dumpStat(){
++	std::stringstream ss;
++	ss<<"-------------------------------------\n";
++	ss<<"#### mem allications:\t";
++	for(auto [name, alloc]: spm_allocation){
++		ss<<name<<":["<<alloc.first<<","<<alloc.second<<"]\t";
++	}
++	ss<<"\n";
++	ss<<"#### read and write:\n";
++	int total_read_count, total_write_count, readed_element_num, written_element_num;
++
++	int number_of_elements = 0;
++
++	int DMA_bits_per_cycle = 4; 
++	int bytes_per_element = 4;
++	#ifdef ARCHI_16BIT
++		bytes_per_element = 2;
++	#endif
++	readed_element_num = std::count_if(spm_read_count.begin(), spm_read_count.end(), [](int x) {
++        return x != 0;
++    }) / bytes_per_element;
++	written_element_num = std::count_if(spm_write_count.begin(), spm_write_count.end(), [](int x) {
++        return x != 0;
++    }) / bytes_per_element;
++
++	total_read_count = std::accumulate(spm_read_count.begin(), spm_read_count.end(), 0)/bytes_per_element;
++	total_write_count = std::accumulate(spm_write_count.begin(), spm_write_count.end(), 0)/bytes_per_element;
++	ss<<"# of read:"<<total_read_count<<"\n";
++	ss<<"# of write:"<<total_write_count<<"\n";
++	ss<<"readed element number:"<<readed_element_num<<"\n";
++	ss<<"written element number:"<<written_element_num<<"\n";
++	ss<<"####  CGRA cycles: "<<(float(total_cgra_cycles)) <<"\n";
++
++	const int bit_in_bytes = 8;
++	int data_load_cycle = readed_element_num * bytes_per_element * bit_in_bytes / DMA_bits_per_cycle;
++	int data_write_cycle = written_element_num * bytes_per_element * bit_in_bytes / DMA_bits_per_cycle;
++	ss<<"####  data transfer cycles: "<<float(data_load_cycle + data_write_cycle)<<"\n";
++	ss<<"####  data load cycles: "<<float(data_load_cycle)<<"\n";
++	ss<<"####  data write cycles: "<<float(data_write_cycle) <<"\n";
++
++	ss<<"-------------------------------------\n";
++	ss<<"####  CGRA execute time (us): "<<(float(total_cgra_cycles)) / cgra_frequnecy <<"\n";
++
++	ss<<"####  data transfer time (us): "<<float(data_load_cycle + data_write_cycle)/ spi_frequnecy <<"\n";
++	ss<<"####  data load time (us): "<<float(data_load_cycle)/ spi_frequnecy <<"\n";
++	ss<<"####  data write time (us): "<<float(data_write_cycle)/ spi_frequnecy  <<"\n";
++	ss<<"-------------------------------------\n";
++	std::cout<<ss.str();
++}
+ void CGRA::dumpRawData(){
+ 	std::ofstream myfile;
+  	myfile.open ("dumped_raw_data.txt");
+@@ -283,7 +387,7 @@ void CGRA::printInterestedAddrOutcome() {
+ 			correct_count++;
+ 		}else{
+ 			wrong_count++;
+-			LOG(SIMULATOR) << "Data mismatch at address: "<< addr << ", result:" << (int)dmem[addr]<<", expected:" << (int)dmem_post[addr] << "\n";
++			std::cout << "Data mismatch at address: "<< addr << ", result:" << (int)dmem[addr]<<", expected:" << (int)dmem_post[addr] << "\n";
+ 		}
+ 	}
+ 	std::cout << "Simulation Result: Matches::"<<correct_count<<", Mismatches::"<<wrong_count<< "\n";
+diff --git a/src/CGRA.h b/src/CGRA.h
+index 74ab249..c51f0d8 100644
+--- a/src/CGRA.h
++++ b/src/CGRA.h
+@@ -11,40 +11,62 @@
+ #include "data_structures.h"
+ #include "CGRATile.h"
+ #include <fstream>
++#include <map>
++#include <string>
+ #include "debug.h"
++#include "ArchPrecision.h"
+ 
+ 
+-//Uncomment this for 16-bit full chip
+-//#define ARCHI_16BIT
+-
+ namespace HyCUBESim {
+ 
++class CGRATile;
++
+ class CGRA {
+ 
++	friend class CGRATile;
++
+ 	public:
+-		CGRA(int SizeX, int SizeY, int type);
++		CGRA(int SizeX, int SizeY, int type, int MEM_SIZE);
+ 		std::map<int,std::map<int,CGRATile*> > CGRATiles;
+ 
+-		int parseCMEM(std::string CMEMFileName,int xdim,int ydim);
++		int configCGRA(std::string CMEMFileName,int xdim,int ydim);
+ 		int parseDMEM(std::string DMEMFileName);
+-		int parseDMEM(std::string DMEMFileName,std::string memallocFileName,int memsize);
++		int parseDMEM(std::string DMEMFileName,std::string memallocFileName);
++		void writeDMEM(HyCUBESim::CGRA& cgraInstance, int base_addr,  uint8_t* data, int data_size);
++		void readDMEM(HyCUBESim::CGRA& cgraInstance, int base_addr, uint8_t* data, int data_size); 
+ 		int executeCycle(int kII);
++		void invokeCGRA(HyCUBESim::CGRA& cgraInstance);
+ 
+-		std::map<DataType,uint8_t> dmem;
++		std::map<DataType,uint8_t> dmem;//byte addressable memory
+ 		std::map<DataType,uint8_t> dmem_post;
+ 		std::map<DataType,uint8_t> dmem_pre;
+ 		
+ 		void printInterestedAddrOutcome();
+ 		void dumpRawData();
++		void setTotalCycles(int tc){ total_cgra_cycles = tc;}
++		void dumpStat();
+ 
+ 
+ 	private:
+ 
+ 		int sizeX;
+ 		int sizeY;
++		int MEM_SIZE;
++		
+ 		std::vector<int> InterestedAddrList;
+ 		XBarInput convertStrtoXBI(std::string str);
+ 
++		//cgra execution statistics
++		std::map<std::string, std::pair<int,int>> spm_allocation;
++		//SPM read
++		std::vector<int> spm_read_count;
++		//SPM write
++		std::vector<int> spm_write_count;
++
++		int total_cgra_cycles = 0;
++		int cgra_frequnecy = 100; //MHz
++		int spi_frequnecy = 284; //MHz
++
+ 	};
+ 
+ 
+diff --git a/src/CGRATile.cpp b/src/CGRATile.cpp
+index d915323..8cd2416 100644
+--- a/src/CGRATile.cpp
++++ b/src/CGRATile.cpp
+@@ -8,16 +8,18 @@
+ #include "CGRATile.h"
+ #include <assert.h>
+ #include <iostream>
++#include "CGRA.h"
+ #include "data_structures.h"
+ 
+ namespace HyCUBESim {
+ 
+-	CGRATile::CGRATile(int x, int y, bool mem, std::map<DataType,uint8_t>* dmemPtr) {
++	CGRATile::CGRATile(int x, int y, bool mem, std::map<DataType,uint8_t>* dmemPtr, CGRA* cgraPtr) {
+ 		// TODO Auto-generated constructor stub
+ 		this->X = x;
+ 		this->Y = y;
+ 		this->MEM = mem;
+ 		this->dmemPtr = dmemPtr;
++		this->cgraPtr = cgraPtr;
+ 
+ 		prevIns.opcode=NOP;
+ 		prevIns.xB.P=INV;
+@@ -122,14 +124,17 @@ namespace HyCUBESim {
+ 			case ADD :
+ 				LOG(SIMULATOR) << ": ADD," << operand1 << "," << operand2 << "\n";
+ 				ALUTempOut =  operand1 + operand2;
++				ALUTempOut &= MASK_BITs; // to handle overflow
+ 				break;
+ 			case SUB :
+ 				LOG(SIMULATOR) << ": SUB," << operand1 << "," << operand2 << "\n";
+ 				ALUTempOut = operand1 - operand2;
++				ALUTempOut &= MASK_BITs; // to handle overflow
+ 				break;
+ 			case MUL :
+ 				LOG(SIMULATOR) << ": MUL," << operand1 << "," << operand2 << "\n";
+-				ALUTempOut = operand1 * operand2;
++				ALUTempOut = operand1 * operand2; 
++				ALUTempOut &= MASK_BITs; // to handle overflow
+ 				break;
+ 			case SEXT :
+ 				LOG(SIMULATOR) << ": SEXT," << operand1 << "," << operand2 << "\n";
+@@ -142,10 +147,12 @@ namespace HyCUBESim {
+ 			case LS :
+ 				LOG(SIMULATOR) << ": LS," << operand1 << "," << operand2 << "\n";
+ 				ALUTempOut = operand1 << operand2;
++				ALUTempOut &= MASK_BITs; // to handle overflow
+ 				break;
+ 			case RS :
+ 				LOG(SIMULATOR) << ": RS," << operand1 << "," << operand2 << "\n";
+ 				ALUTempOut = operand1 >> operand2;
++				ALUTempOut &= MASK_BITs; // to handle overflow
+ 				break;
+ 			case ARS :
+ 				LOG(SIMULATOR) << ": ARS," << operand1 << "," << operand2 << "\n";
+@@ -922,6 +929,10 @@ namespace HyCUBESim {
+ 			//assert(op2 % 4 == 0);//dmd
+ 			res = res | (*dmemPtr)[op2] | ((*dmemPtr)[op2+1] << 8) | ((*dmemPtr)[op2+2] << 16) | ((*dmemPtr)[op2+3] << 24);
+ 		}
++		for (int i = 0; i < size; ++i) {
++			cgraPtr->spm_read_count[op2 + i]=  cgraPtr->spm_read_count[op2 + i]+1;
++		}
++		
+ 		return res;
+ 	}
+ 
+@@ -955,6 +966,9 @@ namespace HyCUBESim {
+ 			(*dmemPtr)[op2+2] = stdata2;
+ 			(*dmemPtr)[op2+3] = stdata3;
+ 		}
++		for (int i = 0; i < size; ++i) {
++			cgraPtr->spm_write_count[op2 + i]=  cgraPtr->spm_write_count[op2 + i]+1;
++		}
+ 		return 1;
+ 	}
+ 
+diff --git a/src/CGRATile.h b/src/CGRATile.h
+index c495c11..03eb805 100644
+--- a/src/CGRATile.h
++++ b/src/CGRATile.h
+@@ -11,15 +11,21 @@
+ #include "data_structures.h"
+ #include "opcodes.h"
+ #include "debug.h"
++#include "CGRA.h"
++#include "ArchPrecision.h"
+ 
+-//Uncomment this for 16-bit full chip
+-//#define ARCHI_16BIT
+ 
++#ifdef ARCHI_16BIT
++  const unsigned int MASK_BITs = 0xFFFF;
++#else
++	const unsigned int MASK_BITs = 0xFFFFFFFF;
++#endif
+ namespace HyCUBESim {
+-
++	class CGRA;
++	
+ 	class CGRATile {
+ 		public:
+-			CGRATile(int x, int y, bool mem, std::map<DataType,uint8_t>* dmemPtr);
++			CGRATile(int x, int y, bool mem, std::map<DataType,uint8_t>* dmemPtr,CGRA* cgraPtr);
+ 			std::map<Dir,std::pair<bool,DataType>> inputs;
+ 			std::map<Dir,CGRATile*> connectedTiles;
+ 
+@@ -46,6 +52,7 @@ namespace HyCUBESim {
+ 
+ 			std::vector<HyIns> configMem;
+ 			std::map<DataType,uint8_t>* dmemPtr;
++			CGRA* cgraPtr;
+ 
+ 		private:
+ 			int X;
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 7c34b34..3f78ea0 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -1,12 +1,32 @@
++# FILE(GLOB MyCPPSources *.cpp)
++# FILE(GLOB MyHSources *.h)
++
++# set(PROJ "hycube_simulator")
++
++# #find_package(nlohmann_json CONFIG REQUIRED)
++
++# add_executable(${PROJ} ${MyCPPSources} ${MyHSources})
++# add_library(${PROJ} STATIC ${MyCPPSources} ${MyHSources})
++
++# # Use C++11 to compile our pass (i.e., supply -std=c++11).
++# target_compile_features(${PROJ} PRIVATE cxx_range_for cxx_auto_type)
++# #target_link_libraries(${PROJ} nlohmann_json::nlohmann_json)
+ FILE(GLOB MyCPPSources *.cpp)
+ FILE(GLOB MyHSources *.h)
+ 
+-set(PROJ "hycube_simulator")
++set(PROJ_LIB "hycube_simulator_lib")
++set(PROJ_EXE "hycube_simulator")
+ 
+ #find_package(nlohmann_json CONFIG REQUIRED)
+ 
+-add_executable(${PROJ} ${MyCPPSources} ${MyHSources})
++add_library(${PROJ_LIB} STATIC ${MyCPPSources} ${MyHSources})
++add_executable(${PROJ_EXE} ${MyCPPSources})
+ 
+ # Use C++11 to compile our pass (i.e., supply -std=c++11).
+-target_compile_features(${PROJ} PRIVATE cxx_range_for cxx_auto_type)
+-#target_link_libraries(${PROJ} nlohmann_json::nlohmann_json)
++target_compile_features(${PROJ_LIB} PRIVATE cxx_range_for cxx_auto_type)
++target_compile_features(${PROJ_EXE} PRIVATE cxx_range_for cxx_auto_type)
++
++# Uncomment the following line if nlohmann_json is needed
++#target_link_libraries(${PROJ_LIB} nlohmann_json::nlohmann_json)
++#target_link_libraries(${PROJ_EXE} nlohmann_json::nlohmann_json)
++
+diff --git a/src/hycube_sim.cpp b/src/hycube_sim.cpp
+index b4af9c5..0103837 100644
+--- a/src/hycube_sim.cpp
++++ b/src/hycube_sim.cpp
+@@ -14,8 +14,7 @@ using namespace std;
+ #include <string.h>
+ #include "debug.h"
+ 
+-//Uncomment this for 16-bit full chip
+-//#define ARCHI_16BIT
++#include "ArchPrecision.h"
+ struct arguments
+ {
+ 	string cmemfileName;
+@@ -102,13 +101,13 @@ int main(int argc, char* argv[]) {
+ 
+ //	MEM_SIZE = std::stoi(memsize);
+ 
+-	HyCUBESim::CGRA cgraInstance(xdim,ydim,type);
+-	cgraInstance.parseCMEM(cmemfileName,xdim,ydim);
++	HyCUBESim::CGRA cgraInstance(xdim,ydim,type,MEM_SIZE);
++	cgraInstance.configCGRA(cmemfileName,xdim,ydim);
+ //	if(argc==4 || argc==5){
+ //		cout << "Parsing data file with base address pointers\n";
+ //		string memallocfileName(argv[3]);
+ 	if(memallocfileName[0] != '\0'){
+-		cgraInstance.parseDMEM(dmemfileName,memallocfileName,MEM_SIZE);
++		cgraInstance.parseDMEM(dmemfileName,memallocfileName);
+ 	}else{
+ 		cgraInstance.parseDMEM(dmemfileName);
+ 	}
+@@ -117,9 +116,9 @@ int main(int argc, char* argv[]) {
+ 
+ 	int count=0;
+ #ifdef ARCHI_16BIT
+-	cout << "XXX->" << cgraInstance.dmem[MEM_SIZE-2] << " " << MEM_SIZE-2 << "\n";
++	// cout << "XXX->" << cgraInstance.dmem[MEM_SIZE-2] << " " << MEM_SIZE-2 << "\n";
+ 	while(cgraInstance.dmem[MEM_SIZE-2]==0){ 
+-		cout << "XXX->" << cgraInstance.dmem[MEM_SIZE-2] << "\n";
++		// cout << "XXX->" << cgraInstance.dmem[MEM_SIZE-2] << "\n";
+ 		cgraInstance.executeCycle(count);
+ 		count++;
+ 	}
+@@ -129,15 +128,20 @@ int main(int argc, char* argv[]) {
+ 		count++;
+ 	}
+ 
++	
++
+ #endif
++	cgraInstance.setTotalCycles(count);
++
+ 	//20 cycles for epilogue
+ 	for(int i = 0; i < 20;i++){
+ 		cgraInstance.executeCycle(count);
+ 		count++;
+ 	}
++	
+ 	cgraInstance.printInterestedAddrOutcome();
+ 
+-
++	cgraInstance.dumpStat();
+ 	//cout << "!!!Hello World!!!" << endl; // prints !!!Hello World!!!
+ 	return 0;
+ }

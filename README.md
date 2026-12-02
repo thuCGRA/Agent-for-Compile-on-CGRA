@@ -62,6 +62,9 @@ acc-thu/
 | `gen_dfg.sh` | `bash scripts/gen_dfg.sh <k> [banks] [banksize]` | `kernels/<k>/<k>.c` → `out/<k>/{dfg.xml,mem_alloc.txt,*.dot}` |
 | `inject_mem.sh` | `bash scripts/inject_mem.sh <k> [banks] [banksize]` | `mem_alloc.txt` + `arch/hycube_4x4_updatemem.json` → `out/<k>/arch.json` |
 | `gen_trace.sh` | `bash scripts/gen_trace.sh <k>` | `kernel.c` → `out/<k>/trace_0.txt`（真跑一遍程序记录访存） |
+| `case_try.sh` | `BINDIR=… NTR=… bash scripts/case_try.sh <tag> <k> <grid> <nb> <bs>` | 用指定二进制组跑一个用例并仿真前 N 个 trace |
+| `m32.sh` | `source scripts/m32.sh && m32_setup` | 32 位宿主工具链（缺 `lib32stdc++-9-dev` 时自动取头文件到 `build/sysroot32/`） |
+| `port_upstream.sh` | `bash scripts/port_upstream.sh` | 从 `src/` 重建修好用例的三件套，输出到 `runs/casefix/bin_up`（不动 `out/`） |
 | `map.sh` | `bash scripts/map.sh <k> [method] [II] [x] [y]` | `dfg.xml` + `arch.json` → `out/<k>/m<method>/`（含 `.bin`） |
 | `sim.sh` | `bash scripts/sim.sh <k> [method] [mem]` | `.bin` + `trace_0.txt` → `Matches/Mismatches` |
 | `run_all.sh` | `bash scripts/run_all.sh [k...]` | 以上串起来，打表 |
@@ -141,6 +144,30 @@ python tools/pipe/matrix.py --kernels array_add mac fir conv2 trmm \
 相同（SA 在初始映射合法时直接退出，退火没启动，所以要拿它当独立基线得先修这件事）；
 `delegate` 会自己重解相位，因此测不出 placing 的好坏；`mrrg` 是唯一能改进 A\* 的布线器
 （array_add `223/20` → `242/1`）。
+
+## 测试用例
+
+`kernels/` 的 22 个 C 用例全部可以从源码编译、映射、仿真通过（判据 `Mismatches::0` 且
+`Matches` 非 0），见 [docs/15-cases.md](docs/15-cases.md)。
+
+```bash
+bash scripts/install_benchmarks.sh        # 从上游拷 .c，并打已知源码修复（mults1 越界）
+bash scripts/gen_dfg.sh <k> && bash scripts/gen_trace.sh <k>
+bash scripts/map.sh <k> && bash scripts/sim.sh <k>
+```
+
+五条规则是跑通用例的前提，已做进代码与脚本，可用环境变量关掉做对照：
+
+| 规则 | 位置 | 开关 | 解决的现象 |
+| --- | --- | --- | --- |
+| trace 必须用生成 DFG 那次 pass 的插桩 IR | `scripts/gen_trace.sh` | — | 地址错位（指针型 live-in 的基地址烧在 IR 里） |
+| live-out / loopEnd 插在退出块入口 | `src/dfggen/src/common/dfg.cpp`（`EXIT_ANCHOR`） | — | hpcg 记录到错误的后运行数据 |
+| 同相位 STORE 必须先于它的 LOAD 递推父被访问 | `src/mapper`（`MEMORD`） | `MEM_ORDER=0` | gemm_w3 同拍先读后写 |
+| 同一值不能同拍既写方向寄存器又直通该方向交叉开关 | `src/mapper`（`EMITCHK`） | — | 发射器断言失败（gemm_w1、microspeech_2） |
+| 循环启动相位（首周期是相位 II-1） | `src/mapper`（`LOOP_GATE`） | `LOOP_GATE=0` | sum 的 SELECT 两操作数同拍有效 |
+
+`microspeech_*` 用 2 banks × 16384 字（其余 2 × 2048）。`scripts/lib.sh` 的 `OUT` 现可由
+`ACC_OUT` 覆盖，新旧二进制组可以共存。
 
 ## 三件套版本
 

@@ -30,7 +30,7 @@ clang -D CGRA_COMPILER -target i386-unknown-linux-gnu \
       -isystem "$ROOT/toolchain/include32" \
       -isystem /usr/include/x86_64-linux-gnu \
       -Wno-implicit-function-declaration -Wno-format -Wno-main-return-type \
-      -c -emit-llvm -O2 -fno-tree-vectorize -fno-unroll-loops kernel.c -S -o "$f.ll"
+      -c -emit-llvm -O2 -fno-tree-vectorize -fno-unroll-loops ${EXTRA_CFLAGS:-} kernel.c -S -o "$f.ll"
 
 banner "[$k] 2/3 IR 规范化"
 opt -gvn -mem2reg -memdep -memcpyopt -lcssa -loop-simplify -licm \

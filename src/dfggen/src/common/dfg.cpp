@@ -11175,6 +11175,15 @@ void DFG::InstrumentInOutVars(Function &F, std::unordered_map<Value *, int> mem_
 	);
 
 	//Insertion of loop start functions to all entries
+	// EXIT_ANCHOR: the mapped loop ends on the exit edge.  Live-outs and loopEnd are reported
+	// at the top of each exit block; the rest of that block runs after the loop and must not
+	// leak into the loop's expected post-run data.
+	std::map<BasicBlock*, Instruction*> exitAnchor;
+	for(auto trans : loopexitBB){
+		BasicBlock* exitBB = trans.second;
+		if(exitAnchor.find(exitBB) == exitAnchor.end()) exitAnchor[exitBB] = exitBB->getFirstNonPHI();
+	}
+
 	for(auto trans : loopentryBB){
 		BasicBlock* entryBB = trans.first;
 		IRBuilder<> builder(entryBB->getTerminator());
@@ -11265,7 +11274,7 @@ void DFG::InstrumentInOutVars(Function &F, std::unordered_map<Value *, int> mem_
 
 		for(auto trans : loopexitBB){
 			BasicBlock* exitBB = trans.second;
-			builder.SetInsertPoint(exitBB->getTerminator());
+			builder.SetInsertPoint(exitAnchor[exitBB]); // EXIT_ANCHOR:
 
 			for (auto i : OLNodesWithPtrTyUsage){
 				Value* ptrs = i.second;
@@ -11294,7 +11303,7 @@ void DFG::InstrumentInOutVars(Function &F, std::unordered_map<Value *, int> mem_
 							LLVM_DEBUG(I.dump());
 							Value *val = dyn_cast<Value>(&I);
 							LLVM_DEBUG(val->dump());
-							if(I.getOperand(0)==ptr){
+							if(isa<PHINode>(&I) && I.getOperand(0)==ptr){ // EXIT_ANCHOR:
 								LLVM_DEBUG(dbgs() << "lcssa use\n");
 //								ptr_name_val = builder.CreateGlobalStringPtr(val->getName());
 								Value* bitcastedptr = builder.CreateIntCast(val, Type::getInt32Ty(Ctx),true);
@@ -11325,7 +11334,7 @@ void DFG::InstrumentInOutVars(Function &F, std::unordered_map<Value *, int> mem_
 	//Insertion of loop end function to all exits
 	for(auto trans : loopexitBB){
 		BasicBlock* exitBB = trans.second;
-		IRBuilder<> builder(exitBB->getTerminator());
+		IRBuilder<> builder(exitAnchor[exitBB]); // EXIT_ANCHOR:
 
 		Value *loopName = builder.CreateGlobalStringPtr(kernelname);
 		builder.CreateCall(loopEndFn,{loopName});

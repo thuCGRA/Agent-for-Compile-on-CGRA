@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/src"
-OUT="$ROOT/out"
+OUT="${ACC_OUT:-$ROOT/out}"
 ARCH="$ROOT/arch"
 KERNELS="$ROOT/kernels"
 CONDA_ENV="${CONDA_ENV:-cgra-tc}"
