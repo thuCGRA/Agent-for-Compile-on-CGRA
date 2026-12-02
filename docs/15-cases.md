@@ -165,7 +165,7 @@ gap = II                                  两者同一拍
 | gemm_w2 | 6 | II 7，gap 6 | 同左 | 同左 |
 | gemm_w3 | 6 | II 8，gap 8 = II，LOAD 先 → **689/82** | II 9，gap 9 = II，STORE 先 → 771/0 | **没有映射**（见下） |
 | microspeech_1 | 3 | II 4，gap 4 = II，STORE 先 → 通过 | II 6，gap 3 | II 5，gap 4 |
-| microspeech_2 | 6 | II 10，gap 6 | II 10，gap 6 | **1800 s 内没有结果** |
+| microspeech_2 | 6 | II 10，gap 6 | II 10，gap 6 | **3600 s 内没有结果** |
 | microspeech_3 | 6 | II 8，gap 6 | 同左 | 同左 |
 | microspeech_4 | 3 | II 8，gap 3 | 同左 | 同左 |
 
@@ -182,7 +182,10 @@ gap = II                                  两者同一拍
   43 s 映射成功，gap 8，`771/0`；`-i 11` 同样通过。II=10 找到的 gap 是 8，小于 9，
   所以 II=9 下未必没有解，是 PathFinder 没找到：规则只在放第二个算子时过滤候选，
   对搜索没有引导。
-* 规则 `2` 在 microspeech_2 上：两次都在 1800 s 的上限内没有输出。
+* 规则 `2` 在 microspeech_2 上：两次都在 1800 s 的上限内没有结果。把上限放到 3600 s
+  再跑一次（`runs/casefix/mo/microspeech_2/m2_long`）：II=7、II=8 被规则拒绝
+  （gap_min 是 6，所以这两处不是下界不允许，是搜索到放 STORE 时已经没有合规的时隙），
+  II=9 的第一轮跑了约 60 分钟没有结束，被超时杀掉。没有试过直接给更大的 II。
 
 所以默认值保持 `1`（§4 的 22/22 是用它测的）。`2` 是更干净的条件，但现在的搜索在
 两个用例上用不了它；要换成默认值，先要解决这两处（规则拒绝后放开 II 上限、让搜索
