@@ -182,6 +182,10 @@ def parse_arch(path):
     }
 
 
+# PIN_LAT: absolute time of every node in the last solved placement
+LAST_LAT = {}
+
+
 def rec_min_ii(nodes, arch):
     """RecMinII: the tightest II any schedule could reach.
 
@@ -677,6 +681,11 @@ def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
     for n in nodes.values():
         pe = pes[solver.Value(pe_var[n.idx])]
         pins[n.idx] = (pe[0], pe[1], solver.Value(ph_var[n.idx]))
+    # PIN_LAT: the absolute time the balance constraints solved for, T = t + II*k
+    LAST_LAT.clear()
+    if k_var:
+        for n in nodes.values():
+            LAST_LAT[n.idx] = pins[n.idx][2] + ii * solver.Value(k_var[n.idx])
     total_hops = sum(solver.Value(h) for h in hop_vars)
     total_delay = sum(solver.Value(d) for d in delay_vars)
     return pins, "%s %-9s hops=%-3d route_cycles=%-3d selcoloc=%d wall=%.2fs" % (
@@ -767,11 +776,15 @@ def main(argv=None):
             continue
         extra = "" if len(tries) == 1 else "  relaxed=%s" % tries[-1][0]
         print("II = %-2d  %s%s" % (ii, info, extra))
-        lines = ["# node x y t   (t<0 = spatial only)",
+        with_lat = (not args.spatial) and all(idx in LAST_LAT for idx in pins)
+        lines = ["# node x y t%s   (t<0 = spatial only)" % (" lat" if with_lat else ""),
                  "# relaxed=%s" % tries[-1][0]]
         for idx in sorted(pins):
             x, y, t = pins[idx]
-            lines.append("%d %d %d %d" % (idx, x, y, -1 if args.spatial else t))
+            row = "%d %d %d %d" % (idx, x, y, -1 if args.spatial else t)
+            if with_lat:
+                row += " %d" % LAST_LAT[idx]
+            lines.append(row)
         with open(args.out, "w") as fh:
             fh.write("\n".join(lines) + "\n")
         print("wrote %d pin(s) to %s" % (len(pins), args.out))

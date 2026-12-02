@@ -1194,6 +1194,8 @@ native 路由被模型判 INFEASIBLE，而且新规则全关也一样。逐个�
 给 pin 文件加第 5 列绝对 latency（`tools/pins/patch_pin_lat.py`，未合入）后，7 个 native 和 15 份长跑解，
 两种写法的判定完全相同。假设不成立，C++ 改动已撤回。
 
+**更正（2026-12-02）**：这只对带 `--port-path` 的 L2 解成立。对只给放置的 L1 注入，假设成立，见 §19.2；第 5 列已合入。
+
 ### 17.7 起始相位：仿真器的第一个周期从相位 II−1 开始
 
 17.4 的 `src` 规则（"所有源节点的 k 相等"）是错的，两头都错。加上它以后，CP-SAT 放置 → MRRG 布线在
@@ -1402,3 +1404,62 @@ ILP_BALANCE=0 ILP_STARTUP=0 .venv/bin/python tools/ilp/ilp_mapper.py --dfg out/<
 4. 有 II 余量的算子本轮没有做；其中 pb_2mm 规模够小但缺 trace。
 5. 两个下界函数在 5 个算子上不一致，原因未查。
 
+
+## 19. 注入模式的 A\*：绝对时刻进 pin 格式，可选的端口占用检查（2026-12-02）
+
+### 19.1 PathFinder / SA 放置 + MRRG 布线（`runs/pm1`）
+
+8 个算子，PathFinder 放置种子 0/1、SA 放置种子 0，每次求解上限 900 s（array_cond 2700 s），
+8 个作业并行、每个 4 线程，机器过载（求解器 CPU 占比 0.18–0.70）。
+
+| 放置 | 交 MRRG 通过 | 同一放置交注入 A\*（只给相位） |
+|---|---|---|
+| PathFinder（16 次） | 15 | 4（trmm、sum） |
+| SA（8 次） | 7 | 2（trmm、sum） |
+
+- 未通过的两次：array_add PathFinder 种子 0（900 s 的未收敛可行解被 mapper 拒绝；种子 1 证最优后通过）；
+  mac 的 SA 放置（II=5）900 s 无解。SA 自己的原生结果在该放置上是 167/0，所以这是超时，不是不可布。
+- SA 放置在 7/8 算子上与 PathFinder 放置逐点相同（三个种子都一样），只有 mac 不同。SA 行基本不是独立数据。
+- 24 次布线里 10 次证最优，其余跑满时限。
+
+### 19.2 native 与"注入 A\*"为什么不同
+
+注入模式（`--pins_mode 6`）把节点的 latency 记成相位 `t`，A\* 逐边取最早可达的 `destLat`。
+`tools/ilp/inject_vs_native.py` 在同一份 native 放置上逐边对比：每个算子有 2–4 条边的延迟与 native 差整数个 II，
+`balance_check` 对 7/8 的注入链报不平衡。给 pin 加上绝对时刻后，8 个算子所有边的延迟都与 native 相同。
+
+§17.6 的结论要收窄：那次验证的是带 `--port-path` 的 L2 解，路径已显式给出，所以两种写法无差别。
+对只给放置的 L1 注入，缺绝对时刻是错值的主因。
+
+### 19.3 合入的改动
+
+- pin 文件可选第 5 列：`node x y t [lat]`，要求 `lat % II == t`（`tools/pins/patch_pin_lat.py`，mapper 侧）。
+- `cgra-solution/1` 的 placement 条目可选 `lat`；`validate()` 检查同余，L0 不允许带 `lat`。
+- `adapt.from_baseline` 用 `attach_lat()`（`balance_check.potentials`）从路由反推 `lat`；
+  `ilp_mapper.py` 直接写出 `t + II·k`；`adapt.to_pins_text` 在所有节点都有 `lat` 时写第 5 列，`PIN_LAT=0` 关闭。
+- `--inject_busy {0,1,2}`（`tools/pins/patch_inject_busy.py`，默认 0）：注入 A\* 展开时跳过已被别的生产者占用的端口，
+  1 = 同一绝对周期，2 = 同一相位。只在注入布线时生效，原生搜索不受影响。`evaluate.py` 读环境变量 `INJECT_BUSY`。
+
+### 19.4 对比（`tools/ilp/inject_matrix.py`，`runs/inject_matrix/report.csv`）
+
+放置固定，丢掉路由，让注入 A\* 重布。PathFinder 放置 8 份，CP-SAT 放置 23 份（`runs/se3`、`runs/ms1` 去重后）。
+
+| 放置 | pin | busy=0 | busy=1 | busy=2 |
+|---|---|---|---|---|
+| PathFinder | 相位 | 2/8 | 2/8 | 2/8 |
+| PathFinder | 绝对时刻 | 7/8 | 7/8 | 6/8 |
+| CP-SAT | 相位 | 8/23 | 8/23 | 8/23 |
+| CP-SAT | 绝对时刻 | 14/23 | 14/23 | 15/23 |
+
+- 绝对时刻是主要因素；占用检查的净效果接近零。
+- 占用检查有得有失：conv2（PathFinder 放置）busy=1 时从被拒变为通过；gemm_w1（PathFinder 放置）busy=1/2 时从通过变为被拒。
+  检查是贪心的，没有拆线重布，先布的边会堵住后布的边。
+- 给绝对时刻后 fir、gemm_w1 的 CP-SAT 放置反而全部失败（0/4，相位 pin 时是 2/4、3/4）。
+  失败的边是 `fir 9>8`、`gemm_w1 12>11`，两者都需要 7 个周期的延迟（MRRG 用 5 个寄存器步）。A\* 为什么布不出这种边没有查清。
+- 同样的放置交 MRRG 是 24/24（§18.1）。
+
+### 19.5 没做的
+
+- 没有给注入 A\* 加拆线重布，所以 busy 开关不等于原生流程的协商。
+- §19.4 没有重复种子；CP-SAT 放置来自旧运行，不是用新代码重新求的。
+- `fir 9>8` 类长延迟边 A\* 失败的原因未查。

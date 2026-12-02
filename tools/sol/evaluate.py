@@ -118,6 +118,9 @@ def materialise(sol, scratch):
         extra += ["--pins_mode", "2"]
     elif sol.freedom == "L1":
         extra += ["--pins_mode", "6"]
+        # INJECT_BUSY: occupancy check of the inject A* (0 off, 1 cycle, 2 phase)
+        if os.environ.get("INJECT_BUSY", "0") not in ("", "0"):
+            extra += ["--inject_busy", os.environ["INJECT_BUSY"]]
     else:
         ppp = os.path.join(scratch, "portpath.txt")
         adapt.to_portpath(sol, ppp)

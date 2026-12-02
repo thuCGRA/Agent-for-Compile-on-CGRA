@@ -120,6 +120,7 @@ int main(int argn, char *argc[])
 	mapper->backTrackLimit = args.backtracklimit;
 	// PINHOOK: external placement pins
 	mapper->pinsMode = args.pins_mode;
+	mapper->injectBusy = args.inject_busy; // INJECT_BUSY:
 	if (!args.pins_file.empty())
 	{
 		if (!mapper->loadPins(args.pins_file))

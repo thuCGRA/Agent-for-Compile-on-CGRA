@@ -271,6 +271,23 @@ bool CGRAXMLCompile::PathFinderMapper::LeastCostPathAstar(LatPort start,
 		{
 			Port *nextPort = nextLatPort.second;
 
+			// INJECT_BUSY: do not step onto a port another producer already holds
+			if (injectRouting && injectBusy > 0)
+			{
+				bool busy = false;
+				const std::vector<std::tuple<DFGNode *, int, int> > &occ = nextPort->getMappedNodes();
+				for (size_t oi = 0; oi < occ.size() && !busy; ++oi)
+				{
+					DFGNode *on = std::get<0>(occ[oi]);
+					if (on == NULL || on == node)
+						continue;
+					if (injectBusy >= 2 || std::get<2>(occ[oi]) == nextLatPort.first)
+						busy = true;
+				}
+				if (busy)
+					continue;
+			}
+
 			// ROUTEGUIDE: keep the search inside the supplied corridor
 			if (routeGuide != NULL)
 			{
@@ -2449,12 +2466,33 @@ bool okPath = buildPath(&bpIt->second, parent->getOPtype(node), start, end, path
 				return true;
 			}
 		}
-		if (!LeastCostPathAstar(start, end, node->rootDP, path, cost, parent, mutexPaths, node))
+		injectRouting = true; // INJECT_BUSY:
+		bool injAstarOk = LeastCostPathAstar(start, end, node->rootDP, path, cost, parent, mutexPaths, node);
+		injectRouting = false;
+		if (!injAstarOk)
 		{
 			std::cout << "INJECT: routing failed for edge " << parent->idx << " -> " << node->idx
 					  << " (" << parent->rootDP->getPE()->getName() << " t=" << parent->rootDP->getLat()
 					  << " -> " << node->rootDP->getPE()->getName() << " t=" << node->rootDP->getLat() << ")\n";
 			return false;
+		}
+		// INJECTDBG2: the chain A* chose for an edge that came without a path
+		if (getenv("INJECTDBG") != NULL)
+		{
+			int regs = 0;
+			for (size_t qi = 0; qi < path.size(); qi++)
+			{
+				std::string nm = path[qi].second->getFullName();
+				if (nm.size() > 3 && nm.compare(nm.size() - 3, 3, "_RO") == 0)
+					regs++;
+			}
+			std::cout << "### EDGEDBG " << parent->idx << " " << node->idx
+			          << " " << path.size() << " " << (path.empty() ? 0 : path[0].first)
+			          << " " << (path.empty() ? 0 : path[path.size() - 1].first)
+			          << " " << regs << " astar\n";
+			for (size_t qi = 0; qi < path.size(); qi++)
+				std::cout << "### EDGESTEP " << parent->idx << " " << node->idx << " "
+				          << path[qi].first << " " << path[qi].second->getFullName() << "\n";
 		}
 		assignPath(parent, node, path);
 		++edgesRouted;
@@ -2508,7 +2546,19 @@ bool okPath = buildPath(&bpIt->second, parent->getOPtype(node), start, end, path
 					  << dp->getMappedNode()->idx << "\n";
 			return false;
 		}
-		dp->assignNode(node, p.t, dfg);
+		// PIN_LAT: the solver's absolute time if it gave one, else the phase
+		int pinLat = p.t;
+		if (p.lat >= 0)
+		{
+			if (p.lat % ii != p.t)
+			{
+				std::cout << "INJECT: node " << node->idx << " latency " << p.lat
+						  << " does not match phase " << p.t << " at II = " << ii << "\n";
+				return false;
+			}
+			pinLat = p.lat;
+		}
+		dp->assignNode(node, pinLat, dfg);
 		node->rootDP = dp;
 		injLat << node->idx << "," << p.x << "," << p.y << "," << p.t << "\n";
 		injLog << "current node = " << node->idx << ",op = " << node->op

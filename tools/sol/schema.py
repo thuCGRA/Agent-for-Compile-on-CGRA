@@ -65,6 +65,12 @@ class Solution(object):
         return dict((int(p["node"]), (int(p["x"]), int(p["y"]), int(p["t"])))
                     for p in self.placement)
 
+    def lats(self):
+        """-> {node: absolute latency} when EVERY node carries one, else {}."""
+        if not self.placement or any(p.get("lat") is None for p in self.placement):
+            return {}
+        return dict((int(p["node"]), int(p["lat"])) for p in self.placement)
+
     def spatial(self):
         """-> {node: (x, y)} -- what an L0 consumer actually needs."""
         return dict((int(p["node"]), (int(p["x"]), int(p["y"])))
@@ -109,6 +115,15 @@ class Solution(object):
                     raise SolutionError(
                         "node %d has t<0 but the solution declares %s; the mapper "
                         "would have to invent the phase" % (n, self.freedom))
+            # PIN_LAT: optional absolute time T = t + II*k of the node
+            if p.get("lat") is not None:
+                lat = _int(p["lat"], "lat of node %d" % n)
+                if self.freedom == "L0":
+                    raise SolutionError("node %d has lat but the solution declares L0" % n)
+                if lat < 0 or lat % int(self.ii) != t:
+                    raise SolutionError(
+                        "node %d: lat=%d is not congruent to its phase t=%d modulo II=%d"
+                        % (n, lat, t, int(self.ii)))
         if self.freedom == "L2":
             if not self.routing:
                 raise SolutionError("L2 solution without any routing")
@@ -139,8 +154,9 @@ class Solution(object):
             "freedom": self.freedom,
             "freedom_doc": FREEDOM_DOC[self.freedom],
             "ii": self.ii,
-            "placement": [{"node": int(p["node"]), "x": int(p["x"]),
-                           "y": int(p["y"]), "t": int(p.get("t", -1))}
+            "placement": [dict({"node": int(p["node"]), "x": int(p["x"]),
+                                "y": int(p["y"]), "t": int(p.get("t", -1))},
+                               **({"lat": int(p["lat"])} if p.get("lat") is not None else {}))
                           for p in self.placement],
             "routing": self.routing,
             "metrics": self.metrics,

@@ -32,7 +32,7 @@ def load_pins(path):
         if line.startswith("#"):
             continue
         parts = line.split()
-        if len(parts) == 4:
+        if len(parts) >= 4:
             out[int(parts[0])] = (int(parts[1]), int(parts[2]), int(parts[3]))
     return out
 

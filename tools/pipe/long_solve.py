@@ -135,7 +135,7 @@ def place_step(prob, ii, tag, args):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kernel", required=True)
-    ap.add_argument("--stage", choices=("route-native", "place-route"), required=True)
+    ap.add_argument("--stage", choices=("route-native", "route-sa", "place-route"), required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--time-limit", type=float, default=1200.0)
     ap.add_argument("--workers", type=int, default=4)
@@ -164,8 +164,23 @@ def main():
     tag = "%s__%s%s" % (prob.kernel, args.stage, ("__" + args.tag) if args.tag else "")
     rows = []
     started = time.time()
-    if args.stage == "route-native":
-        rows.append(route_step(prob, adapt.project(ref, "L1"), "PathFinder", tag, args))
+    if args.stage in ("route-native", "route-sa"):
+        # GIVEN_PLACEMENT: a placement that came from the C++ mapper, judged twice:
+        # once as it is (inject mode routes it edge by edge with A*), once
+        # after the port-level router has routed it.
+        if args.stage == "route-native":
+            name, l1 = "PathFinder", adapt.project(ref, "L1")
+        else:
+            name, l1 = "SA", placing.PLACERS["sa"](prob, ii=0, timeout=900)
+        l1.save(os.path.join(args.out, tag + ".place.solution.json"))
+        prow = base_row(prob, l1.ii, name, "PathFinder", "place", args)
+        try:
+            judge(prow, prob, l1, args)
+        except Exception as exc:
+            prow["eval_stage"] = "error"
+            prow["error"] = ("%s: %s" % (type(exc).__name__, exc))[:200]
+        rows.append(prow)
+        rows.append(route_step(prob, l1, name, tag, args))
     else:
         row, l1 = place_step(prob, int(ref.ii), tag, args)
         rows.append(row)

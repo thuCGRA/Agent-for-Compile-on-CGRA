@@ -154,10 +154,12 @@ def project(sol, freedom):
     return schema.Solution(
         kernel=sol.kernel, arch=sol.arch, xdim=sol.xdim, ydim=sol.ydim,
         freedom=freedom, ii=sol.ii,
-        placement=[{"node": int(p["node"]),
-                    "x": int(p["x"]),
-                    "y": int(p["y"]),
-                    "t": -1 if freedom == "L0" else int(p["t"])}
+        placement=[dict({"node": int(p["node"]),
+                         "x": int(p["x"]),
+                         "y": int(p["y"]),
+                         "t": -1 if freedom == "L0" else int(p["t"])},
+                        **({"lat": int(p["lat"])}
+                           if freedom != "L0" and p.get("lat") is not None else {}))
                    for p in sol.placement],
         routing=list(sol.routing) if freedom == "L2" else [],
         metrics=dict(sol.metrics or {}),
@@ -205,6 +207,7 @@ def from_baseline(kernel_dir, log=None, ii=None):
                           routing=routing,
                           provenance={"solver": "baseline",
                                       "source": os.path.basename(log)})
+    attach_lat(sol, kernel_dir)      # PIN_LAT
     return sol, log
 
 
@@ -226,22 +229,64 @@ def from_pins(path, freedom="L0", ii=4, kernel="", arch="arch.json",
                 raise schema.SolutionError("pin line needs 4 fields: %r" % line)
             items.append({"node": int(f[0]), "x": int(f[1]),
                           "y": int(f[2]), "t": int(f[3])})
+            if len(f) > 4 and int(f[4]) >= 0:      # PIN_LAT: optional fifth column
+                items[-1]["lat"] = int(f[4])
     if not items:
         raise schema.SolutionError("no pins in %s" % path)
     if xdim is None or ydim is None:
         xdim, ydim = arch_dims(os.path.join(os.path.dirname(path) or ".", arch))
+    if freedom == "L0":
+        for it in items:
+            it.pop("lat", None)
     return schema.Solution(kernel=kernel, arch=arch, xdim=xdim, ydim=ydim,
                            freedom=freedom, ii=ii, placement=items,
                            provenance={"solver": "pins", "source": path})
 
 
+def attach_lat(sol, kernel_dir):
+    """Give every node the absolute time its own routes imply.  -> True if done.
+
+    A routed mapping fixes T(n) = t(n) + II*k(n) up to one shift per connected
+    component (balance_check.potentials).  Unbalanced routes define no schedule,
+    and then nothing is attached.
+    """
+    if not sol.routing:
+        return False
+    tools = os.path.dirname(HERE)
+    for d in (tools, os.path.join(tools, "ilp")):
+        if d not in sys.path:
+            sys.path.insert(0, d)
+    try:
+        from ilp import balance_check
+        T, bad, pbad = balance_check.potentials(sol, kernel_dir)
+    except Exception:
+        return False
+    if bad or pbad or any(int(p["node"]) not in T for p in sol.placement):
+        return False
+    for p in sol.placement:
+        p["lat"] = int(T[int(p["node"])])
+    return True
+
+
 # -- writers ----------------------------------------------------------------
 def to_pins_text(sol, path):
-    lines = ["# node x y t   (t<0 = spatial only)"]
+    """``node x y t [lat]``.
+
+    The fifth column is the node's absolute time (lat % II == t).  It is written
+    only when every node has one: a mix would put the nodes in two different
+    time frames.  PIN_LAT=0 in the environment suppresses it (phase-only pins,
+    the format every result before 2026-12-02 used).
+    """
+    lats = sol.lats() if hasattr(sol, "lats") else {}
+    if os.environ.get("PIN_LAT", "1") == "0":
+        lats = {}
+    lines = ["# node x y t%s   (t<0 = spatial only)" % (" lat" if lats else "")]
     for p in sorted(sol.placement, key=lambda v: int(v["node"])):
         t = int(p.get("t", -1))
-        lines.append("%d %d %d %d" % (int(p["node"]), int(p["x"]),
-                                      int(p["y"]), t))
+        row = "%d %d %d %d" % (int(p["node"]), int(p["x"]), int(p["y"]), t)
+        if lats and t >= 0:
+            row += " %d" % lats[int(p["node"])]
+        lines.append(row)
     io.open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     return path
 

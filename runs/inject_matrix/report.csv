@@ -1,0 +1,187 @@
+kernel,placing,source,ii,pins,inject_busy,ok,stage,matches,mismatches,wall_map,error
+trmm,PathFinder,native,4,phase,0,1,done,5,0,0.06,
+trmm,PathFinder,native,4,phase,1,1,done,5,0,0.06,
+trmm,PathFinder,native,4,phase,2,1,done,5,0,0.06,
+trmm,PathFinder,native,4,lat,0,1,done,5,0,0.06,
+trmm,PathFinder,native,4,lat,1,1,done,5,0,0.07,
+trmm,PathFinder,native,4,lat,2,1,done,5,0,0.07,
+trmm,CP-SAT,se3/s0,4,phase,0,1,done,5,0,0.06,
+trmm,CP-SAT,se3/s0,4,phase,1,1,done,5,0,0.06,
+trmm,CP-SAT,se3/s0,4,phase,2,1,done,5,0,0.06,
+trmm,CP-SAT,se3/s0,4,lat,0,1,done,5,0,0.06,
+trmm,CP-SAT,se3/s0,4,lat,1,1,done,5,0,0.05,
+trmm,CP-SAT,se3/s0,4,lat,2,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s1,4,phase,0,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s1,4,phase,1,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s1,4,phase,2,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s1,4,lat,0,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s1,4,lat,1,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s1,4,lat,2,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s3,4,phase,0,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s3,4,phase,1,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s3,4,phase,2,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s3,4,lat,0,1,done,5,0,0.06,
+trmm,CP-SAT,ms1/s3,4,lat,1,1,done,5,0,0.05,
+trmm,CP-SAT,ms1/s3,4,lat,2,1,done,5,0,0.05,
+sum,PathFinder,native,4,phase,0,1,done,87,0,0.07,
+sum,PathFinder,native,4,phase,1,1,done,87,0,0.07,
+sum,PathFinder,native,4,phase,2,1,done,87,0,0.07,
+sum,PathFinder,native,4,lat,0,1,done,87,0,0.06,
+sum,PathFinder,native,4,lat,1,1,done,87,0,0.06,
+sum,PathFinder,native,4,lat,2,1,done,87,0,0.06,
+sum,CP-SAT,se3/s0,4,phase,0,0,done,86,1,0.07,1 wrong value(s)
+sum,CP-SAT,se3/s0,4,phase,1,0,done,86,1,0.07,1 wrong value(s)
+sum,CP-SAT,se3/s0,4,phase,2,0,done,86,1,0.07,1 wrong value(s)
+sum,CP-SAT,se3/s0,4,lat,0,1,done,87,0,0.1,
+sum,CP-SAT,se3/s0,4,lat,1,1,done,87,0,0.1,
+sum,CP-SAT,se3/s0,4,lat,2,1,done,87,0,0.09,
+sum,CP-SAT,ms1/s3,4,phase,0,0,done,86,1,0.06,1 wrong value(s)
+sum,CP-SAT,ms1/s3,4,phase,1,0,done,86,1,0.06,1 wrong value(s)
+sum,CP-SAT,ms1/s3,4,phase,2,0,done,86,1,0.06,1 wrong value(s)
+sum,CP-SAT,ms1/s3,4,lat,0,1,done,87,0,0.09,
+sum,CP-SAT,ms1/s3,4,lat,1,1,done,87,0,0.1,
+sum,CP-SAT,ms1/s3,4,lat,2,1,done,87,0,0.09,
+array_add,PathFinder,native,4,phase,0,0,done,223,20,0.07,20 wrong value(s)
+array_add,PathFinder,native,4,phase,1,0,done,223,20,0.07,20 wrong value(s)
+array_add,PathFinder,native,4,phase,2,0,done,223,20,0.07,20 wrong value(s)
+array_add,PathFinder,native,4,lat,0,1,done,243,0,0.08,
+array_add,PathFinder,native,4,lat,1,1,done,243,0,0.08,
+array_add,PathFinder,native,4,lat,2,1,done,243,0,0.08,
+array_add,CP-SAT,se3/s0,4,phase,0,0,done,223,20,0.07,20 wrong value(s)
+array_add,CP-SAT,se3/s0,4,phase,1,0,done,223,20,0.07,20 wrong value(s)
+array_add,CP-SAT,se3/s0,4,phase,2,0,done,223,20,0.06,20 wrong value(s)
+array_add,CP-SAT,se3/s0,4,lat,0,1,done,243,0,0.07,
+array_add,CP-SAT,se3/s0,4,lat,1,1,done,243,0,0.08,
+array_add,CP-SAT,se3/s0,4,lat,2,1,done,243,0,0.08,
+array_add,CP-SAT,ms1/s2,4,phase,0,0,done,223,20,0.06,20 wrong value(s)
+array_add,CP-SAT,ms1/s2,4,phase,1,0,done,223,20,0.06,20 wrong value(s)
+array_add,CP-SAT,ms1/s2,4,phase,2,0,done,223,20,0.07,20 wrong value(s)
+array_add,CP-SAT,ms1/s2,4,lat,0,1,done,243,0,0.07,
+array_add,CP-SAT,ms1/s2,4,lat,1,1,done,243,0,0.07,
+array_add,CP-SAT,ms1/s2,4,lat,2,1,done,243,0,0.07,
+fir,PathFinder,native,4,phase,0,0,inject,,,0.06,infeasible at II = 4 (no retry)
+fir,PathFinder,native,4,phase,1,0,inject,,,0.06,infeasible at II = 4 (no retry)
+fir,PathFinder,native,4,phase,2,0,inject,,,0.06,infeasible at II = 4 (no retry)
+fir,PathFinder,native,4,lat,0,1,done,391,0,0.08,
+fir,PathFinder,native,4,lat,1,1,done,391,0,0.08,
+fir,PathFinder,native,4,lat,2,1,done,391,0,0.08,
+fir,CP-SAT,se3/s0,4,phase,0,1,done,391,0,0.06,
+fir,CP-SAT,se3/s0,4,phase,1,1,done,391,0,0.06,
+fir,CP-SAT,se3/s0,4,phase,2,1,done,391,0,0.06,
+fir,CP-SAT,se3/s0,4,lat,0,0,inject,,,0.07,infeasible at II = 4 (no retry)
+fir,CP-SAT,se3/s0,4,lat,1,0,inject,,,0.07,infeasible at II = 4 (no retry)
+fir,CP-SAT,se3/s0,4,lat,2,0,inject,,,0.07,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s1,4,phase,0,0,inject,,,0.07,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s1,4,phase,1,0,inject,,,0.06,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s1,4,phase,2,0,inject,,,0.06,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s1,4,lat,0,0,inject,,,0.07,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s1,4,lat,1,0,inject,,,0.07,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s1,4,lat,2,0,inject,,,0.07,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s2,4,phase,0,1,done,391,0,0.07,
+fir,CP-SAT,ms1/s2,4,phase,1,1,done,391,0,0.07,
+fir,CP-SAT,ms1/s2,4,phase,2,1,done,391,0,0.07,
+fir,CP-SAT,ms1/s2,4,lat,0,0,inject,,,0.08,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s2,4,lat,1,0,inject,,,0.08,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s2,4,lat,2,0,inject,,,0.06,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s3,4,phase,0,0,inject,,,0.06,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s3,4,phase,1,0,inject,,,0.05,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s3,4,phase,2,0,inject,,,0.06,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s3,4,lat,0,0,inject,,,0.08,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s3,4,lat,1,0,inject,,,0.08,infeasible at II = 4 (no retry)
+fir,CP-SAT,ms1/s3,4,lat,2,0,inject,,,0.07,infeasible at II = 4 (no retry)
+conv2,PathFinder,native,4,phase,0,0,done,153,10,0.06,10 wrong value(s)
+conv2,PathFinder,native,4,phase,1,0,done,153,10,0.06,10 wrong value(s)
+conv2,PathFinder,native,4,phase,2,0,done,153,10,0.06,10 wrong value(s)
+conv2,PathFinder,native,4,lat,0,0,inject,,,0.32,mapper refused the placement
+conv2,PathFinder,native,4,lat,1,1,done,163,0,0.08,
+conv2,PathFinder,native,4,lat,2,0,inject,,,0.08,infeasible at II = 4 (no retry)
+conv2,CP-SAT,se3/s0,4,phase,0,0,done,153,10,0.06,10 wrong value(s)
+conv2,CP-SAT,se3/s0,4,phase,1,0,done,153,10,0.05,10 wrong value(s)
+conv2,CP-SAT,se3/s0,4,phase,2,0,done,153,10,0.06,10 wrong value(s)
+conv2,CP-SAT,se3/s0,4,lat,0,1,done,163,0,0.06,
+conv2,CP-SAT,se3/s0,4,lat,1,1,done,163,0,0.07,
+conv2,CP-SAT,se3/s0,4,lat,2,1,done,163,0,0.07,
+conv2,CP-SAT,ms1/s3,4,phase,0,0,done,154,9,0.06,9 wrong value(s)
+conv2,CP-SAT,ms1/s3,4,phase,1,0,done,154,9,0.06,9 wrong value(s)
+conv2,CP-SAT,ms1/s3,4,phase,2,0,done,154,9,0.06,9 wrong value(s)
+conv2,CP-SAT,ms1/s3,4,lat,0,1,done,163,0,0.07,
+conv2,CP-SAT,ms1/s3,4,lat,1,1,done,163,0,0.07,
+conv2,CP-SAT,ms1/s3,4,lat,2,1,done,163,0,0.07,
+mac,PathFinder,native,4,phase,0,0,done,165,2,0.07,2 wrong value(s)
+mac,PathFinder,native,4,phase,1,0,done,165,2,0.07,2 wrong value(s)
+mac,PathFinder,native,4,phase,2,0,done,165,2,0.07,2 wrong value(s)
+mac,PathFinder,native,4,lat,0,1,done,167,0,0.09,
+mac,PathFinder,native,4,lat,1,1,done,167,0,0.09,
+mac,PathFinder,native,4,lat,2,1,done,167,0,0.09,
+mac,CP-SAT,se3/s0,4,phase,0,0,done,165,2,0.07,2 wrong value(s)
+mac,CP-SAT,se3/s0,4,phase,1,0,done,165,2,0.07,2 wrong value(s)
+mac,CP-SAT,se3/s0,4,phase,2,0,done,165,2,0.07,2 wrong value(s)
+mac,CP-SAT,se3/s0,4,lat,0,1,done,167,0,0.1,
+mac,CP-SAT,se3/s0,4,lat,1,1,done,167,0,0.11,
+mac,CP-SAT,se3/s0,4,lat,2,1,done,167,0,0.1,
+mac,CP-SAT,ms1/s3,4,phase,0,0,done,165,2,0.06,2 wrong value(s)
+mac,CP-SAT,ms1/s3,4,phase,1,0,done,165,2,0.07,2 wrong value(s)
+mac,CP-SAT,ms1/s3,4,phase,2,0,done,165,2,0.06,2 wrong value(s)
+mac,CP-SAT,ms1/s3,4,lat,0,1,done,167,0,0.1,
+mac,CP-SAT,ms1/s3,4,lat,1,1,done,167,0,0.11,
+mac,CP-SAT,ms1/s3,4,lat,2,1,done,167,0,0.11,
+array_cond,PathFinder,native,4,phase,0,0,done,223,20,0.07,20 wrong value(s)
+array_cond,PathFinder,native,4,phase,1,0,done,223,20,0.07,20 wrong value(s)
+array_cond,PathFinder,native,4,phase,2,0,done,223,20,0.07,20 wrong value(s)
+array_cond,PathFinder,native,4,lat,0,1,done,243,0,0.1,
+array_cond,PathFinder,native,4,lat,1,1,done,243,0,0.1,
+array_cond,PathFinder,native,4,lat,2,1,done,243,0,0.1,
+array_cond,CP-SAT,se3/s0,4,phase,0,0,done,223,20,0.07,20 wrong value(s)
+array_cond,CP-SAT,se3/s0,4,phase,1,0,done,223,20,0.07,20 wrong value(s)
+array_cond,CP-SAT,se3/s0,4,phase,2,0,inject,,,0.06,infeasible at II = 4 (no retry)
+array_cond,CP-SAT,se3/s0,4,lat,0,1,done,243,0,0.15,
+array_cond,CP-SAT,se3/s0,4,lat,1,1,done,243,0,0.14,
+array_cond,CP-SAT,se3/s0,4,lat,2,1,done,243,0,0.14,
+array_cond,CP-SAT,ms1/s1,4,phase,0,0,done,223,20,0.07,20 wrong value(s)
+array_cond,CP-SAT,ms1/s1,4,phase,1,0,done,223,20,0.07,20 wrong value(s)
+array_cond,CP-SAT,ms1/s1,4,phase,2,0,done,223,20,0.07,20 wrong value(s)
+array_cond,CP-SAT,ms1/s1,4,lat,0,0,inject,,,0.36,mapper refused the placement
+array_cond,CP-SAT,ms1/s1,4,lat,1,0,inject,,,0.37,mapper refused the placement
+array_cond,CP-SAT,ms1/s1,4,lat,2,1,done,243,0,0.16,
+array_cond,CP-SAT,ms1/s2,4,phase,0,0,done,223,20,0.06,20 wrong value(s)
+array_cond,CP-SAT,ms1/s2,4,phase,1,0,done,223,20,0.07,20 wrong value(s)
+array_cond,CP-SAT,ms1/s2,4,phase,2,0,done,223,20,0.07,20 wrong value(s)
+array_cond,CP-SAT,ms1/s2,4,lat,0,1,done,243,0,0.12,
+array_cond,CP-SAT,ms1/s2,4,lat,1,1,done,243,0,0.12,
+array_cond,CP-SAT,ms1/s2,4,lat,2,1,done,243,0,0.12,
+array_cond,CP-SAT,ms1/s3,4,phase,0,0,done,223,20,0.07,20 wrong value(s)
+array_cond,CP-SAT,ms1/s3,4,phase,1,0,done,223,20,0.06,20 wrong value(s)
+array_cond,CP-SAT,ms1/s3,4,phase,2,0,done,223,20,0.07,20 wrong value(s)
+array_cond,CP-SAT,ms1/s3,4,lat,0,1,done,243,0,0.16,
+array_cond,CP-SAT,ms1/s3,4,lat,1,1,done,243,0,0.16,
+array_cond,CP-SAT,ms1/s3,4,lat,2,1,done,243,0,0.13,
+gemm_w1,PathFinder,native,4,phase,0,0,inject,,,0.29,mapper refused the placement
+gemm_w1,PathFinder,native,4,phase,1,0,inject,,,0.28,mapper refused the placement
+gemm_w1,PathFinder,native,4,phase,2,0,inject,,,0.06,infeasible at II = 4 (no retry)
+gemm_w1,PathFinder,native,4,lat,0,1,done,783,0,0.1,
+gemm_w1,PathFinder,native,4,lat,1,0,inject,,,0.32,mapper refused the placement
+gemm_w1,PathFinder,native,4,lat,2,0,inject,,,0.1,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,se3/s0,4,phase,0,0,inject,,,0.06,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,se3/s0,4,phase,1,0,inject,,,0.06,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,se3/s0,4,phase,2,0,inject,,,0.06,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,se3/s0,4,lat,0,0,inject,,,0.07,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,se3/s0,4,lat,1,0,inject,,,0.07,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,se3/s0,4,lat,2,0,inject,,,0.07,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,ms1/s1,4,phase,0,1,done,783,0,0.07,
+gemm_w1,CP-SAT,ms1/s1,4,phase,1,1,done,783,0,0.07,
+gemm_w1,CP-SAT,ms1/s1,4,phase,2,1,done,783,0,0.07,
+gemm_w1,CP-SAT,ms1/s1,4,lat,0,0,inject,,,0.09,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,ms1/s1,4,lat,1,0,inject,,,0.09,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,ms1/s1,4,lat,2,0,inject,,,0.08,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,ms1/s2,4,phase,0,1,done,783,0,0.07,
+gemm_w1,CP-SAT,ms1/s2,4,phase,1,1,done,783,0,0.07,
+gemm_w1,CP-SAT,ms1/s2,4,phase,2,1,done,783,0,0.07,
+gemm_w1,CP-SAT,ms1/s2,4,lat,0,0,inject,,,0.09,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,ms1/s2,4,lat,1,0,inject,,,0.08,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,ms1/s2,4,lat,2,0,inject,,,0.09,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,ms1/s3,4,phase,0,1,done,783,0,0.07,
+gemm_w1,CP-SAT,ms1/s3,4,phase,1,1,done,783,0,0.07,
+gemm_w1,CP-SAT,ms1/s3,4,phase,2,1,done,783,0,0.07,
+gemm_w1,CP-SAT,ms1/s3,4,lat,0,0,inject,,,0.07,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,ms1/s3,4,lat,1,0,inject,,,0.07,infeasible at II = 4 (no retry)
+gemm_w1,CP-SAT,ms1/s3,4,lat,2,0,inject,,,0.07,infeasible at II = 4 (no retry)

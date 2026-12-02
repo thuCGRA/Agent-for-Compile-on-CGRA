@@ -256,6 +256,7 @@ public:
 		int x;
 		int y;
 		int t; // < 0 => spatial only, phase decided by the mapper
+		int lat = -1; // PIN_LAT: absolute latency (lat % II == t); < 0 => use t
 	};
 	std::map<int, PinEntry> pins;
 
@@ -297,6 +298,8 @@ public:
 	int edgePathsTotal = 0;
 	bool loadRoutePaths(const std::string &path);
 	int pinsMode = 0; // 0 off, 1 strict, 2 spatial, 3 prefer, 4 repair
+	int injectBusy = 0; // INJECT_BUSY: 0 off, 1 same cycle, 2 same phase
+	bool injectRouting = false; // INJECT_BUSY: true only while MapInjected routes
 	int pinsTotal = 0;
 	int pinsApplied = 0;
 	int pinsRejected = 0;

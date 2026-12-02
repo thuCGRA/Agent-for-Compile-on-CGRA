@@ -48,6 +48,7 @@ struct arguments
 	// PINHOOK: external placement pins (ILP / SA warm start)
 	std::string pins_file = ""; // "idx x y t" per line, t<0 = spatial only
 	int pins_mode = 0;           // 0 off, 1 strict(x,y,t), 2 spatial(x,y), 3 prefer, 4 repair
+	int inject_busy = 0;         // INJECT_BUSY: occupancy check for the inject A*
 	// ROUTEGUIDE: external routing corridors (see tools/ilp/routes_to_guide.py)
 	std::string routes_file = "";
 	std::string route_path_file = ""; // ROUTEPATH: exact (PE, phase) sequence per edge
@@ -149,6 +150,7 @@ inline arguments parse_arguments(int argn, char *argc[]){
 		.add_option<std::string>("", "--dfg_id", "the dfg id used to generate training data", "none")
 		.add_option<std::string>("", "--pins", "placement pins file (idx x y t per line)", "")
 		.add_option<int>("", "--pins_mode", "0 off,1 strict,2 spatial,3 prefer,4 repair", 0)
+		.add_option<int>("", "--inject_busy", "inject A*: 0 ignore occupancy,1 same cycle,2 same phase", 0)
 		.add_option<std::string>("", "--routes", "routing guide file (src dst max_hops n x y ...)", "")
 		.add_option<std::string>("", "--port-path", "exact per-edge port chain (see tools/ilp/mrrg_router.py)", "")
 		.add_option<std::string>("", "--route-path", "exact per-edge (PE, phase) sequence (see tools/ilp/routes_to_path.py)", "")
@@ -174,6 +176,7 @@ inline arguments parse_arguments(int argn, char *argc[]){
 	lisa_arg.dfg_id = args.get_option<std::string>("--dfg_id");
 	ret.pins_file = args.get_option<std::string>("--pins");
 	ret.pins_mode = args.get_option<int>("--pins_mode");
+	ret.inject_busy = args.get_option<int>("--inject_busy"); // INJECT_BUSY:
 	ret.routes_file = args.get_option<std::string>("--routes");
 	ret.route_path_file = args.get_option<std::string>("--route-path");	ret.port_path_file = args.get_option<std::string>("--port-path");
 

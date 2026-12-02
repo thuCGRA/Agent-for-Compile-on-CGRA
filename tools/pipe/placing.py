@@ -44,8 +44,9 @@ def _solution(prob, ii, posts, freedom, solver, provenance=None):
     return schema.Solution(
         kernel=prob.kernel, arch=prob.arch, xdim=prob.xdim, ydim=prob.ydim,
         freedom=freedom, ii=ii,
-        placement=[{"node": int(n), "x": int(x), "y": int(y), "t": int(t)}
-                   for (n, x, y, t) in posts],
+        placement=[dict({"node": int(q[0]), "x": int(q[1]), "y": int(q[2]), "t": int(q[3])},
+                        **({"lat": int(q[4])} if len(q) > 4 and q[4] is not None else {}))
+                   for q in posts],
         routing=[],
         provenance=dict({"solver": solver}, **(provenance or {})),
     )
@@ -161,7 +162,8 @@ def ilp(prob, ii=0, spatial=False, time_limit=60.0, hops=4, timeout=300.0, **kw)
             continue
         f = line.split()
         posts.append((int(f[0]), int(f[1]), int(f[2]),
-                      int(f[3]) if len(f) > 3 else -1))
+                      int(f[3]) if len(f) > 3 else -1,
+                      int(f[4]) if len(f) > 4 and not spatial else None))   # PIN_LAT
     if not posts:
         raise PlacerError("ilp_mapper produced no pins")
     used = int(ii) or int((RE_II.findall(log) or ["0"])[-1])

@@ -59,6 +59,11 @@ bool HeuristicMapper::loadPins(const std::string &path)
 		e.x = x;
 		e.y = y;
 		e.t = t;
+		// PIN_LAT: optional fifth column, the node's absolute latency
+		int lat = -1;
+		if (!(iss >> lat))
+			lat = -1;
+		e.lat = lat;
 		pins[idx] = e;
 	}
 	pinsTotal = (int)pins.size();
