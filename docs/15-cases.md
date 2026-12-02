@@ -116,26 +116,77 @@ gate      = (lat(S) + II*e(S)) - (lat(L) + II*e(L))  ∈ [1, II-1]
 mapper 把自己逼进死角；全部时隙被拒时把 `*failedNode` 指向真实的父节点，让回溯生效。
 `LOOP_GATE=0` 可关掉（此时 sum 立刻回到断言崩溃）。
 
-### 3.5 gemm_w3：同一拍里"先写后读"的次序（82/771 错值）
+### 3.5 gemm_w3：下一次迭代的读必须看到这一次迭代的写（82/771 错值）
 
 gemm 系列是 `A[i] = A[i] + B*C + …`，DFG 里写成内存递推
-（`<RecParents><RecParent idx="51"/>`，51 是 `LOAD A`）。当 `LOAD A` 与 `STORE A`
-落在**同一相位**，迭代 i 的存与迭代 i+1 的取在**同一拍**发生，取必须看到存进去的值。
-仿真器一拍里按 `y` 再按 `x` 遍历 tile（`CGRA::executeCycle`），所以 **STORE 的 tile
-必须先被访问**。原 mapper 没有这条规则：
+（`STORE A` 上的 `<RecParents><RecParent idx="51"/>`，51 是 `LOAD A`）：迭代 i+1 的
+`LOAD` 必须读到迭代 i 的 `STORE` 写进去的值。
+
+**哪些信息在 DFG 里，哪些不在。** 依赖关系本身在 DFG 里。两个算子落在哪一拍是
+mapper 的输出。仿真器里 load/store 都在算子执行的那一拍直接访问存储器
+（`CGRATile::execute` 里调 `load()`/`store()`，访存 PE 的 2 拍延迟只推迟输出值），
+所以用 mapper 的绝对时刻 `lat` 写出来就是
 
 ```
-gemm_w3  II=8  LOAD A (0,2)  STORE A (0,3)   → tile 顺序 LOAD 先 → 689/82
-gemm_w3  II=8  LOAD A (0,3)  STORE A (0,2)   → tile 顺序 STORE 先 → 771/0   （旧 mapper 恰好如此）
+gap = lat(STORE) - lat(LOAD) < II        迭代 i 的写早于迭代 i+1 的读
+gap = II                                  两者同一拍
 ```
+
+`gap = II` 时读到新值还是旧值，DFG 和架构描述里都没有，取决于存储器对同拍读写的
+处理。仿真器一拍里按 `y` 再按 `x` 遍历 tile（`CGRA::executeCycle`），所以在仿真器里
+是"STORE 的 tile 先被访问就读到新值"。真实硬件上是哪一种没有查过。
 
 决定性实验：把同一个 bin 换成一个"按 y 逆序遍历 tile"的仿真器（`REVTILE` 临时构建），
-689/82 变 771/0，而旧解从 771/0 变 689/82 —— 差异**只是次序**，不是值算错。
+689/82 变 771/0，而旧解从 771/0 变 689/82，差异只是次序。
 
-**修复**：`tools/casefix/patch_mem_order.py`（标记 `MEMORD:`）在同一个候选时隙过滤处
-加规则：若某 `STORE` 的递推父 `LOAD` 与它同相位，则要求
-`(y_S, x_S) < (y_L, x_L)`（仿真器访问顺序）。`MEM_ORDER=0` 可关掉。
-代价：gemm_w3 的 II 从 8 变成 9。
+**规则**（`tools/casefix/patch_mem_order.py`，标记 `MEMORD:`，在候选时隙过滤处生效），
+由环境变量 `MEM_ORDER` 选择：
+
+| `MEM_ORDER` | 规则 | 依赖什么 |
+| --- | --- | --- |
+| `0` | 不检查（上游行为） | — |
+| `1`（默认） | `gap ≡ 0 (mod II)` 时要求 `(y_S, x_S) < (y_L, x_L)` | 仿真器的 tile 遍历顺序 |
+| `2` | `gap < II` | 只用 DFG 与调度 |
+
+每次映射成功，mapper 对每个递推对打印一行
+`### MEMORD pair store= load= latS= latL= gap= ii= keyS= keyL= mode=`，
+不用反推调度就能核对。
+
+**三种规则的对照**（同一份 `dfg.xml`/`arch.json`，只换 `MEM_ORDER`，每格跑两次，
+两次结果逐项相同；`runs/casefix/mo/results.csv`）。22 个用例里有内存递推对的是下面
+9 个，其余 13 个三种规则下结果相同。`gap_min` 是只从 DFG 算出的下界
+（`tools/casefix/mem_gap_bound.py`：LOAD 到 STORE 最长路径上的算子延迟之和）。
+
+| kernel | gap_min | `0` | `1` | `2` |
+| --- | --- | --- | --- | --- |
+| fir | 3 | II 4，gap 3 | 同左 | 同左 |
+| gemm | 3 | II 9，gap 3 | 同左 | 同左 |
+| gemm_w1 | 3 | II 5，gap 4 | II 5，gap 4 | II 5，gap 3 |
+| gemm_w2 | 6 | II 7，gap 6 | 同左 | 同左 |
+| gemm_w3 | 6 | II 8，gap 8 = II，LOAD 先 → **689/82** | II 9，gap 9 = II，STORE 先 → 771/0 | **没有映射**（见下） |
+| microspeech_1 | 3 | II 4，gap 4 = II，STORE 先 → 通过 | II 6，gap 3 | II 5，gap 4 |
+| microspeech_2 | 6 | II 10，gap 6 | II 10，gap 6 | **1800 s 内没有结果** |
+| microspeech_3 | 6 | II 8，gap 6 | 同左 | 同左 |
+| microspeech_4 | 3 | II 8，gap 3 | 同左 | 同左 |
+
+除标出的两格外全部 `Mismatches::0`。读法：
+
+* 不加规则时，同拍读写只出现在 gemm_w3 与 microspeech_1。前者 LOAD 先，82 个错值；
+  后者 STORE 先，结果是对的，但那是位置碰巧。
+* 默认规则 `1` 下 gemm_w3 的映射**仍然是同拍**（gap 9 = II 9），它通过靠的是 tile
+  顺序。也就是说 §4 表里 gemm_w3 这一行只对这个仿真器成立。
+* 规则 `2` 在 7 个用例上 II 与 `1` 相同或更小（microspeech_1：5 对 6），映射出来的
+  结果都通过，且不依赖位置。
+* 规则 `2` 在 gemm_w3 上：II=8 被规则拒绝；II=9 跑了 30 轮（约 23 分钟）没有收敛，
+  然后驱动因 `upperbound II reached : 9` 停止，没有再试 II=10。直接给 `-i 10` 则
+  43 s 映射成功，gap 8，`771/0`；`-i 11` 同样通过。II=10 找到的 gap 是 8，小于 9，
+  所以 II=9 下未必没有解，是 PathFinder 没找到：规则只在放第二个算子时过滤候选，
+  对搜索没有引导。
+* 规则 `2` 在 microspeech_2 上：两次都在 1800 s 的上限内没有输出。
+
+所以默认值保持 `1`（§4 的 22/22 是用它测的）。`2` 是更干净的条件，但现在的搜索在
+两个用例上用不了它；要换成默认值，先要解决这两处（规则拒绝后放开 II 上限、让搜索
+在放 LOAD 时就考虑 STORE 的时刻）。
 
 ### 3.6 gemm_w1：一个值同拍既写方向寄存器又直通交叉开关
 
@@ -175,6 +226,10 @@ trace 0 上永远是 783/0，跑到 trace 1 才 14 个错值）。现在判定�
   的判断修正；
 * simulator：`ARCHI_16BIT` 掩码、`configCGRA` 的 `y = i / xdim`（原来写成 `i / ydim`，
   非方阵错误）、load/store 计数与 `dumpStat`、`Data mismatch` 无条件打印。
+
+上游还把 `PathFinderMapper::estimateRouting` 里的 `allowed_time_steps_for_connection`
+从 30 改成了 5；移植时保留 30（`tools/casefix/patch_time_steps.py`，标记 `TS30:`），
+§4 的结果是用 30 测的。
 
 这些改动以 patch 形式放在 `toolchain/patches/`，由 `scripts/port_upstream.sh` 应用；
 `synthesized` 的三条 case 规则（3.4/3.5/3.6）是 `tools/casefix/patch_*.py`，同一脚本
@@ -217,8 +272,25 @@ gemm_w2、gemm_w3、mac2、microspeech_3）在上游是 4×4 的；8×8 是我�
 | microspeech_3 | 80 | 8 | 40 / 251 | 693880 / 0 |
 | microspeech_4 | 50 | 8 | 40 / 251 | 693880 / 0 |
 
-II 是 mapper 自己选的（`-i 0`）。II 变大是 3.4/3.5/3.6 的代价：正确性约束收紧，
-`PathFinder` 要多一拍才布得开。
+II 是 mapper 自己选的（`-i 0`）。这张表是 `runs/casefix/batch9.log` 那一次运行。
+
+**表里有两类数字不是每次都一样。**
+
+* `scripts/port_upstream.sh` 从干净的树重建后重跑全部 22 个
+  （`scripts/cases_all.sh`，`runs/casefix/batch11.log`）：22/22 通过，21 行与上表逐项
+  相同，microspeech_2 的 II 是 9 而不是 8。
+* 原因是 DFG pass 对 microspeech_1/2/4 的输出**不是确定的**：同一份 C 源码两次
+  `gen_dfg.sh` 得到不同的 `dfg.xml`（microspeech_1：常量即基地址不同；microspeech_2：
+  基地址与节点顺序都不同；microspeech_4：只有基本块名不同），节点数、边数、算子
+  构成都相同。其余 19 个用例的 `dfg.xml` 在四次运行里逐字节相同。microspeech_2 在
+  五次独立运行里：默认规则下 II = 8、9、10，规则 `2` 下 II = 10，不加规则的那一次
+  mapper 在 1800 s 上限内没有跑完（五次的 `dfg.xml` 各不相同，所以这些数不能用来
+  比较规则）。同一份 `dfg.xml` 上 mapper 是确定的（26 组重复，逐项
+  相同）。这个不确定性没有修。
+
+II 相对旧结果变大的几处是 3.4/3.5/3.6 的代价：正确性约束收紧，`PathFinder` 要多
+一拍才布得开。microspeech_1 的 6 是规则 `MEM_ORDER=1` 的代价（不加规则是 4，
+规则 `2` 是 5，见 3.5）。
 
 ## 5. 改了哪些文件
 
@@ -235,6 +307,10 @@ src/dfggen/src/common/dfg.cpp               EXIT_ANCHOR（3.2）
 tools/casefix/patch_exit_anchor.py          EXIT_ANCHOR
 tools/casefix/patch_loop_gate.py            LOOP_GATE（3.4）
 tools/casefix/patch_mem_order.py            MEMORD（3.5）
+tools/casefix/mem_order_report.py           MEMORD 三种规则的对照表（3.5）
+tools/casefix/mem_gap_bound.py              只从 DFG 算 STORE-LOAD 间隔的下界（3.5）
+tools/casefix/patch_time_steps.py           TS30（3.8）
+scripts/cases_all.sh                        新：全部 22 个用例
 tools/casefix/patch_emit_check.py           EMITCHK（3.6）
 tools/casefix/finish_mapper_port.py         上游客制版 SA 的收尾（seed、dump）
 tools/casefix/case_table.py                 结果 → 表 / CSV
@@ -251,19 +327,23 @@ tools/casefix/case_table.py                 结果 → 表 / CSV
 
 ```bash
 cd ~/acc-thu-ilp
-source ~/miniconda3/etc/profile.d/conda.sh && conda activate cgra-tc
-
-bash scripts/port_upstream.sh          # 应用上游三件套 + LOOP_GATE/MEMORD/EMITCHK，重编
-bash scripts/build.sh                  # 或者只用仓库自带的树重建三件套
+bash scripts/port_upstream.sh          # 上游三件套 + TS30/LOOP_GATE/MEMORD/EMITCHK，
+                                       # 编到 runs/casefix/bin_up（不动 out/）
+bash scripts/cases_all.sh              # 全部 22 个，日志 runs/casefix/all.log
+.venv/bin/python tools/casefix/case_table.py /tmp/cases.csv runs/casefix/all.log
 
 # 单个 case：
-BINDIR=$PWD/out NTR=100000 EXTRA_CFLAGS=-fno-slp-vectorize \
-  bash scripts/case_try.sh out_case sum 4x4 2 2048
+BINDIR=$PWD/runs/casefix/bin_up NTR=100000 EXTRA_CFLAGS=-fno-slp-vectorize \
+  bash scripts/case_try.sh one sum 4x4 2 2048
 
-# 全部 22 个：
-bash runs/casefix/batch9.sh            # 日志 runs/casefix/batch9.log
-.venv/bin/python tools/casefix/case_table.py /tmp/cases.csv
+# MEM_ORDER 三种规则（3.5）：
+MEM_ORDER=2 bash scripts/cases_all.sh strict
+.venv/bin/python tools/casefix/mem_gap_bound.py runs/casefix/all
 ```
+
+`port_upstream.sh` 的产物已核对：它生成的源码树与测出 §4 那张表的树逐文件相同
+（`diff -rq` 无输出，唯一差别是 3.5 里新加的 `MEM_ORDER=2` 分支与核对行），用它编出
+的二进制重跑是 22/22。二进制的哈希与旧的不同，因为调试信息里记了构建目录。
 
 判定：`Matches::N, Mismatches::0` 且每个 trace 都跑出结果才算 PASS；
 `no_result` 表示仿真器没打印结果行（断言、超时或死循环）。
@@ -276,4 +356,8 @@ bash runs/casefix/batch9.sh            # 日志 runs/casefix/batch9.log
   残缺 stub（`volatile int **A;`、循环变量从未赋值），要重写成可编译的真实程序才能
   进入本文件的口径。
 * **`-t 2`（两侧内存口）**：本轮全用 `-t 1`。
-* **mults1 的 patch 尚未接进 `install_benchmarks.sh`**，目前是手工 apply。
+* **DFG pass 对 microspeech_1/2/4 不确定**（§4）：同一份源码两次生成的 `dfg.xml`
+  不同，microspeech_2 的 II 因此在 8 到 10 之间变化，有一次 1800 s 内没有映射出来。
+* **`MEM_ORDER=2`**（3.5）：gemm_w3 与 microspeech_2 在现有搜索下映射不出来；
+  默认规则 `1` 下 gemm_w3 的通过依赖仿真器的 tile 遍历顺序，真实硬件上同拍读写
+  的结果没有查过。

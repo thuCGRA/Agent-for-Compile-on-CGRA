@@ -7,7 +7,8 @@
 # It applies, in order:
 #   1. the three upstream submodule updates (toolchain/patches/*-upstream.patch)
 #   2. tools/casefix/patch_exit_anchor.py   EXIT_ANCHOR  (already in src/dfggen)
-#   3. tools/casefix/patch_loop_gate.py     LOOP_GATE
+#   3. tools/casefix/patch_time_steps.py    TS30
+#      tools/casefix/patch_loop_gate.py     LOOP_GATE
 #   4. tools/casefix/patch_mem_order.py     MEMORD
 #   5. tools/casefix/patch_emit_check.py    EMITCHK
 # and rebuilds libdfggenPass.so, cgra_xml_mapper and hycube_simulator into TARGET.
@@ -48,14 +49,17 @@ apply "$WORK/simulator" "$PATCHES/simulator-upstream.patch" 2
 python3 "$ROOT/tools/casefix/finish_mapper_port.py" "$WORK/mapper" \
         "$PATCHES/mapper-upstream-SimulatedAnnealingMapper.cpp"
 
-banner "3/4 三条 case 规则"
+banner "3/4 case 规则"
+python3 "$ROOT/tools/casefix/patch_time_steps.py" "$WORK/mapper"
 python3 "$ROOT/tools/casefix/patch_loop_gate.py" "$WORK/mapper"
 python3 "$ROOT/tools/casefix/patch_mem_order.py" "$WORK/mapper"
 python3 "$ROOT/tools/casefix/patch_emit_check.py" "$WORK/mapper"
 
 banner "4/4 构建 -> $TARGET"
-source "$(conda info --base)/etc/profile.d/conda.sh"
-conda activate "${CONDA_ENV:-cgra-tc}"
+# same activation as every other script (conda is not on PATH in a non-interactive shell)
+source "$ROOT/scripts/lib.sh"
+activate_tc
+set -euo pipefail
 CMAKE_NEWER=(-DCMAKE_POLICY_VERSION_MINIMUM=3.5)
 cmake -S "$WORK/dfggen" -B "$WORK/b-dfggen" \
       -DLLVM_DIR="$CONDA_PREFIX/lib/cmake/llvm" \
@@ -70,12 +74,14 @@ cmake --build "$WORK/b-dfggen" -j8 >> "$WORK/cmake-dfggen.log"
 
 HOSTFLAGS="-B/usr/bin -O2"
 cmake -S "$WORK/mapper" -B "$WORK/b-mapper" \
-      -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="$HOSTFLAGS" \
+      -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER="$GCC" -DCMAKE_CXX_COMPILER="$GXX" \
+      -DCMAKE_CXX_FLAGS="$HOSTFLAGS" \
       "${CMAKE_NEWER[@]}" > "$WORK/cmake-mapper.log"
 cmake --build "$WORK/b-mapper" -j8 >> "$WORK/cmake-mapper.log"
 
 cmake -S "$WORK/simulator" -B "$WORK/b-sim" \
-      -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="$HOSTFLAGS" \
+      -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER="$GCC" -DCMAKE_CXX_COMPILER="$GXX" \
+      -DCMAKE_CXX_FLAGS="$HOSTFLAGS" \
       "${CMAKE_NEWER[@]}" > "$WORK/cmake-sim.log"
 cmake --build "$WORK/b-sim" -j8 >> "$WORK/cmake-sim.log"
 

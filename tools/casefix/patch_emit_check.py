@@ -6,7 +6,10 @@ value into the direction register and straight to that crossbar in the same
 cycle.  When the PathFinder search produces such a mapping, the mapper dies with
 an assertion (gemm_w1 at II=4) and the driver reports MAP FAILED, although the
 same DFG maps fine at II=5.  Detect the condition when the mapping is complete
-and refuse the mapping, so the existing per-II retry loop takes over.
+and refuse the mapping, so the existing per-II retry loop takes over.  The
+refusal also lifts `upperboundII`: updateCongestionCosts pins it to the II at
+which congestion disappeared, and the driver would otherwise stop with
+"upperbound II reached" instead of trying II+1.
 
 EMITCHK=0 in the environment restores the upstream behaviour.
 
@@ -55,10 +58,14 @@ bool CGRAXMLCompile::PathFinderMapper::emitConfigIsLegal()
 
 C_CALL_ANCHOR = "\t\tcheckConflictedPortCompatibility();\n"
 C_CALL = C_CALL_ANCHOR + (
-    "\n\t\t// EMITCHK: refuse a mapping the binary emitter cannot encode\n"
+    "\n\t\t// EMITCHK: refuse a mapping the binary emitter cannot encode.  This is not\n"
+    "\t\t// a congestion problem, so do not let the congestion-based upper bound\n"
+    "\t\t// (see updateCongestionCosts) stop the II loop from trying a larger II.\n"
     "\t\tif (!emitConfigIsLegal())\n"
     "\t\t{\n"
     "\t\t\tclearCurrMapping();\n"
+    "\t\t\tif (this->upperboundII < this->cgra->get_t_max() + 8)\n"
+    "\t\t\t\tthis->upperboundII = this->cgra->get_t_max() + 8;\n"
     "\t\t\treturn false;\n"
     "\t\t}\n"
 )

@@ -162,7 +162,7 @@ bash scripts/map.sh <k> && bash scripts/sim.sh <k>
 | --- | --- | --- | --- |
 | trace 必须用生成 DFG 那次 pass 的插桩 IR | `scripts/gen_trace.sh` | — | 地址错位（指针型 live-in 的基地址烧在 IR 里） |
 | live-out / loopEnd 插在退出块入口 | `src/dfggen/src/common/dfg.cpp`（`EXIT_ANCHOR`） | — | hpcg 记录到错误的后运行数据 |
-| 同相位 STORE 必须先于它的 LOAD 递推父被访问 | `src/mapper`（`MEMORD`） | `MEM_ORDER=0` | gemm_w3 同拍先读后写 |
+| 下一次迭代的 LOAD 必须看到这一次迭代的 STORE | `src/mapper`（`MEMORD`） | `MEM_ORDER=0` 关；`1`（默认）同拍时按仿真器的 tile 顺序；`2` 禁止同拍 | gemm_w3 同拍先读后写。默认规则依赖仿真器的遍历顺序，`2` 不依赖但有两个用例映射不出来，见 docs/15-cases.md 3.5 |
 | 同一值不能同拍既写方向寄存器又直通该方向交叉开关 | `src/mapper`（`EMITCHK`） | — | 发射器断言失败（gemm_w1、microspeech_2） |
 | 循环启动相位（首周期是相位 II-1） | `src/mapper`（`LOOP_GATE`） | `LOOP_GATE=0` | sum 的 SELECT 两操作数同拍有效 |
 

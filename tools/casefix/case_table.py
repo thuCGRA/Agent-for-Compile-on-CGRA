@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Turn runs/casefix/batch9.log into a table + CSV.
+"""Turn a case log (default runs/casefix/batch9.log) into a table + CSV.
+
+usage: case_table.py <out.csv> [log]
 
 Each line of the log looks like
   [sum] 4x4 banks=2x2048 nodes=18 II=4 traces=1 run=1 matches=87 mismatches=0 no_result=0  PASS
@@ -11,7 +13,7 @@ import os
 import re
 import sys
 
-LOG = "runs/casefix/batch9.log"
+LOG = sys.argv[2] if len(sys.argv) > 2 else "runs/casefix/batch9.log"
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cases.csv"
 
 RE_OK = re.compile(
