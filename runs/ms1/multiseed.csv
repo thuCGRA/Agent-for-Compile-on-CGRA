@@ -1,0 +1,49 @@
+kernel,nodes,router,seed,ii,freedom,solver_status,gap,first_solution_s,wall_s,matches,mismatches,hops,regs,verdict,error
+array_add,20,MRRG,1,4,L2,OPTIMAL,0.0,106.8,148.75,243,0,17,24,PASS,done
+array_add,20,MRRG,2,4,L2,OPTIMAL,0.0,104.78,164.12,243,0,17,24,PASS,done
+array_add,20,MRRG,3,4,L2,OPTIMAL,0.0,81.1,128.02,243,0,17,24,PASS,done
+array_add,20,PathFinder,1,4,L1,OPTIMAL,0.0,17.47,66.53,223,20,,,FAIL,20 wrong value(s)
+array_add,20,PathFinder,2,4,L1,OPTIMAL,0.0,25.98,104.41,223,20,,,FAIL,20 wrong value(s)
+array_add,20,PathFinder,3,4,L1,OPTIMAL,0.0,17.63,106.32,223,20,,,FAIL,20 wrong value(s)
+array_cond,25,MRRG,1,4,L2,FEASIBLE,0.031594,297.03,900.98,243,0,52,82,PASS,done
+array_cond,25,MRRG,2,4,L2,OPTIMAL,0.0,231.18,407.2,243,0,26,55,PASS,done
+array_cond,25,MRRG,3,4,L2,OPTIMAL,0.0,106.69,165.9,243,0,47,73,PASS,done
+array_cond,25,PathFinder,1,4,L1,FEASIBLE,0.171429,24.69,911.86,223,20,,,FAIL,20 wrong value(s)
+array_cond,25,PathFinder,2,4,L1,FEASIBLE,0.164609,18.17,904.69,223,20,,,FAIL,20 wrong value(s)
+array_cond,25,PathFinder,3,4,L1,FEASIBLE,0.191235,33.97,900.28,223,20,,,FAIL,20 wrong value(s)
+conv2,22,MRRG,1,4,L2,OPTIMAL,0.0,111.07,166.05,163,0,14,19,PASS,done
+conv2,22,MRRG,2,4,L2,OPTIMAL,0.0,79.99,112.88,163,0,14,19,PASS,done
+conv2,22,MRRG,3,4,L2,OPTIMAL,0.0,104.47,160.04,163,0,14,19,PASS,done
+conv2,22,PathFinder,1,4,L1,OPTIMAL,0.0,18.31,126.29,153,10,,,FAIL,10 wrong value(s)
+conv2,22,PathFinder,2,4,L1,OPTIMAL,0.0,29.64,165.38,153,10,,,FAIL,10 wrong value(s)
+conv2,22,PathFinder,3,4,L1,OPTIMAL,0.0,25.96,164.51,154,9,,,FAIL,9 wrong value(s)
+fir,21,MRRG,1,4,L2,OPTIMAL,0.0,96.08,127.19,391,0,18,20,PASS,done
+fir,21,MRRG,2,4,L2,OPTIMAL,0.0,92.26,129.57,391,0,18,27,PASS,done
+fir,21,MRRG,3,4,L2,OPTIMAL,0.0,110.67,138.41,391,0,18,27,PASS,done
+fir,21,PathFinder,1,4,L1,OPTIMAL,0.0,16.5,84.32,,,,,FAIL,infeasible at II = 4 (no retry)
+fir,21,PathFinder,2,4,L1,OPTIMAL,0.0,26.46,98.58,391,0,,,PASS,done
+fir,21,PathFinder,3,4,L1,OPTIMAL,0.0,22.05,98.05,,,,,FAIL,infeasible at II = 4 (no retry)
+gemm_w1,26,MRRG,1,4,L2,OPTIMAL,0.0,113.89,155.67,783,0,29,39,PASS,done
+gemm_w1,26,MRRG,2,4,L2,OPTIMAL,0.0,131.2,186.35,783,0,29,39,PASS,done
+gemm_w1,26,MRRG,3,4,L2,OPTIMAL,0.0,80.99,121.69,783,0,24,30,PASS,done
+gemm_w1,26,PathFinder,1,4,L1,FEASIBLE,0.05,17.94,902.48,783,0,,,PASS,done
+gemm_w1,26,PathFinder,2,4,L1,FEASIBLE,0.054167,21.47,900.19,783,0,,,PASS,done
+gemm_w1,26,PathFinder,3,4,L1,FEASIBLE,0.055085,29.23,900.19,783,0,,,PASS,done
+mac,22,MRRG,1,4,L2,OPTIMAL,0.0,127.34,187.87,167,0,22,36,PASS,done
+mac,22,MRRG,2,4,L2,OPTIMAL,0.0,159.45,257.22,167,0,22,36,PASS,done
+mac,22,MRRG,3,4,L2,OPTIMAL,0.0,93.21,166.31,167,0,22,36,PASS,done
+mac,22,PathFinder,1,4,L1,OPTIMAL,0.0,20.72,824.22,165,2,,,FAIL,2 wrong value(s)
+mac,22,PathFinder,2,4,L1,OPTIMAL,0.0,22.74,533.56,165,2,,,FAIL,2 wrong value(s)
+mac,22,PathFinder,3,4,L1,OPTIMAL,0.0,28.11,871.88,165,2,,,FAIL,2 wrong value(s)
+sum,18,MRRG,1,4,L2,OPTIMAL,0.0,126.81,170.22,87,0,20,27,PASS,done
+sum,18,MRRG,2,4,L2,OPTIMAL,0.0,80.57,121.17,87,0,20,27,PASS,done
+sum,18,MRRG,3,4,L2,OPTIMAL,0.0,145.1,175.76,87,0,20,27,PASS,done
+sum,18,PathFinder,1,4,L1,OPTIMAL,0.0,18.63,420.18,86,1,,,FAIL,1 wrong value(s)
+sum,18,PathFinder,2,4,L1,OPTIMAL,0.0,27.55,319.54,86,1,,,FAIL,1 wrong value(s)
+sum,18,PathFinder,3,4,L1,OPTIMAL,0.0,17.66,232.37,86,1,,,FAIL,1 wrong value(s)
+trmm,11,MRRG,1,4,L2,OPTIMAL,0.0,27.06,38.13,5,0,9,9,PASS,done
+trmm,11,MRRG,2,4,L2,OPTIMAL,0.0,25.25,34.26,5,0,9,9,PASS,done
+trmm,11,MRRG,3,4,L2,OPTIMAL,0.0,19.03,26.13,5,0,9,9,PASS,done
+trmm,11,PathFinder,1,4,L1,OPTIMAL,0.0,11.15,27.6,5,0,,,PASS,done
+trmm,11,PathFinder,2,4,L1,OPTIMAL,0.0,21.21,35.22,5,0,,,PASS,done
+trmm,11,PathFinder,3,4,L1,OPTIMAL,0.0,12.9,20.18,5,0,,,PASS,done

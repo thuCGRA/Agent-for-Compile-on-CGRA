@@ -1277,3 +1277,130 @@ CGRA-ME 是单体 ILP，放置和布线一起解；我们是两阶段，放置�
 - II 是照抄 native 的，没有验证 ILP 能否做到更小的 II，也没有从 MII 起搜索。
 - hpcg、mults1、microspeech_1/2/4 的 native 映射自己就不通过，没有纳入。
 - 规则是从 15 个 native 映射和失败样本里归纳的，不是从 RTL 推出来的；通过只说明对这 8 个算子够用。
+## 18. 多种子重复与 II 下界
+
+§17 的 8/8 只跑了一次，而且是 `CP_SAT_SEED=0`、4 线程并行搜索——CP-SAT 在时间上限内的搜索结果依赖搜索顺序，单次结果不能当结论。另外 II 一直照抄 native 的 4，没有回答"ILP 能不能做到更小的 II"。本节补这两件事。
+
+### 18.1 多种子：48 次运行
+
+8 个算子 × 3 个新种子（`CP_SAT_SEED` = 1、2、3）× 2 个布线后端，每次两个求解器各 900 s 上限、4 线程、`interleave 0`（自由并行 portfolio），II 固定 4。原始数据 `runs/ms1/report.csv`，逐行 CSV `runs/ms1/multiseed.csv`。
+
+| 算子 | CP-SAT 放置 + MRRG | 同一放置交给 A\* |
+|---|---|---|
+| trmm | 3/3 | 3/3 |
+| sum | 3/3 | 0/3（每次 86/1） |
+| array_add | 3/3 | 0/3（每次 223/20） |
+| fir | 3/3 | 1/3（另两次 mapper 拒绝放置） |
+| conv2 | 3/3 | 0/3（153/10、153/10、154/9） |
+| mac | 3/3 | 0/3（每次 165/2） |
+| array_cond | 3/3 | 0/3（每次 223/20） |
+| gemm_w1 | 3/3 | 3/3 |
+| **合计** | **24/24** | **12/24** |
+
+- MRRG 那一列 24 次全部 mismatches = 0。20 次布线证到 OPTIMAL；4 次的放置或布线是 FEASIBLE 未证最优，其中 array_cond 有一个种子放置一直跑到 900 s 上限才以 gap 3.2% 收工，布线同样 FEASIBLE，结果仍然通过。
+- A\* 那一列 12/24，且失败是稳定复现的旧现象：array_add 固定少 20 个值、conv2 少 9–10 个、sum 少 1 个、mac 少 2 个、array_cond 少 20 个。也就是说同一份放置交给 A\* 时，错误是按算子固定的，不随种子漂移——这一点反过来加强了"错在布线策略而不是放置"的判断。
+- fir 的 A\* 一次通过、两次被 mapper 直接拒绝（`infeasible at II = 4 (no retry)`），说明 A\* 对同一 II 的可解性本身依赖放置的细节。
+
+### 18.2 这些种子真的产生了不同的解
+
+4 次运行（种子 0 来自 `runs/se3`，种子 1–3 来自 `runs/ms1`）里放置与路由各自的去重计数：
+
+| 算子 | 不同放置数 | 不同路由数 | 相对种子 0 被挪动的节点数 |
+|---|---|---|---|
+| trmm | 3 | 4 | 3 / 3 / 3 |
+| sum | 2 | 4 | 0 / 0 / 18 |
+| array_add | 2 | 4 | 0 / 20 / 0 |
+| fir | 4 | 4 | 21 / 17 / 21 |
+| conv2 | 2 | 3 | 0 / 0 / 22 |
+| mac | 2 | 4 | 0 / 0 / 22 |
+| array_cond | 4 | 4 | 23 / 17 / 24 |
+| gemm_w1 | 4 | 4 | 24 / 24 / 22 |
+
+两个算子的放置四次全同（sum、array_add、conv2、mac 各只有两种），但**路由几乎每次都不一样**；fir、array_cond、gemm_w1 则是放置也全不同。所以 24/24 覆盖的不是同一个解的四次复读：放置侧有 2–4 种，布线侧有 3–4 种，全部通过。
+
+### 18.3 II 下界：MII 表
+
+下界取三者最大：RecMII（递推环，`tools/ilp/ilp_mapper.py::rec_min_ii`）、ResMII（节点数 / PE 数）、访存下界（访存节点 / PE_MEM 数）。4×4 上 24 个有 `m0` 日志的算子：
+
+| 算子 | 节点 | RecMII（mapper） | RecMII（我们） | ResMII | MII | native II | 余量 |
+|---|---|---|---|---|---|---|---|
+| trmm | 11 | 4 | 4 | 1 | 4 | 4 | 0 |
+| sum | 18 | 4 | 4 | 2 | 4 | 4 | 0 |
+| array_add | 20 | 4 | 4 | 2 | 4 | 4 | 0 |
+| fir | 21 | 4 | 4 | 2 | 4 | 4 | 0 |
+| conv2 | 22 | 4 | 4 | 2 | 4 | 4 | 0 |
+| mac | 22 | 4 | 4 | 2 | 4 | 4 | 0 |
+| hpcg | 24 | 4 | 4 | 2 | 4 | 4 | 0 |
+| array_cond | 25 | 4 | 4 | 2 | 4 | 4 | 0 |
+| mults1 | 25 | 4 | 4 | 2 | 4 | 4 | 0 |
+| gemm_w1 | 26 | 4 | 4 | 2 | 4 | 4 | 0 |
+| conv3 | 28 | 4 | 4 | 1 | 4 | 4 | 0 |
+| mults2 | 34 | 4 | 4 | 3 | 4 | 4 | 0 |
+| mac2 | 37 | 4 | 4 | 1 | 4 | 4 | 0 |
+| conv2d_2x2 | 39 | 4 | 4 | 1 | 4 | 4 | 0 |
+| microspeech_4 | 50 | 8 | 6 | 4 | 6 | 8 | +2 |
+| gemm_w2 | 58 | 3 | 3 | 1 | 3 | 7 | +4 |
+| microspeech_2 | 62 | 3 | 3 | 4 | 4 | 8 | +4 |
+| conv2d_3x3 | 70 | 4 | 4 | 2 | 4 | 6 | +2 |
+| gemm_w3 | 79 | 8 | 6 | 2 | 6 | 8 | +2 |
+| gemm | 49 | 9 | 6 | 4 | 6 | 9 | +3 |
+| pb_2mm | 24 | 5 | 4 | 2 | 4 | 6 | +2 |
+| microspeech_1 | 26 | 4 | 4 | 2 | 4 | 4 | 0 |
+| microspeech_3 | 80 | 8 | 6 | 2 | 6 | — | — |
+
+这 8 个目标算子的 MII 都是 4，与 native II 相同：**它们已经没有 II 余量**，所以"II 从最小值搜索"在这批算子上退化成"II = 4 = MII"，剩下的问题只是 ILP 会不会做得更差。
+
+注意 `rec_min_ii`（我们）在 gemm、gemm_w3、microspeech_3/4、pb_2mm 上比 mapper 的 RecMinII 小（6 对 9 等）。差距来自两处：mapper 的 RecMinII 计入路由跳数与端口，我们只累加算子延迟。所以我们的界偏松，在这几例上不能拿它当"我们能做得更好"的证据，真正的下界取两者较大值。
+
+### 18.4 II=3 在完整模型下是**证明**不可行，不是超时
+
+对 8 个算子把 II 钉在 3（`--ii 3 --max-ii 3`，不放松任何东西）：
+
+| 算子 | 结果 | 用时 |
+|---|---|---|
+| trmm | INFEASIBLE | 3 s |
+| sum / array_add / fir / conv2 / array_cond / gemm_w1 | INFEASIBLE | 5 s |
+| mac | INFEASIBLE | 6 s |
+
+全在 10 秒内返回 INFEASIBLE——是证明，不是时间不够。这与 RecMII = 4 一致：递推环的延迟 4、距离 1，II 必须 ≥ ceil(4/1) = 4。
+
+### 18.5 让 II=3 变成"有解"的，恰好是那条被关掉的绝对时间约束
+
+把 `ILP_BALANCE=0`（丢掉每节点绝对迭代号 `T = 相位 + II·k` 的约束）、再放开 SELECT 同 PE 规则与跳数上限（`--select-coloc off --hops 8`）之后，同样的 II=3：
+
+| 算子 | 结果 | hops | 用时 |
+|---|---|---|---|
+| trmm | OPTIMAL | 5 | 58 s |
+| array_add | FEASIBLE | 15 | 300 s（打满上限） |
+| sum / fir / conv2 / mac / array_cond / gemm_w1 | FEASIBLE | 17–27 | 240 s 左右 |
+
+即：**纯模空间的放置模型看不见递推下界**。它会给出一个"相位上都对"的解，但没有任何真实调度与之对应——这正是 §14 里那批"能布但仿真错值/挂死"的放置的共同来源。同一批放松条件下 II=4 仍然 OPTIMAL（trmm，hops 7，17 s），所以这不是放松导致的整体松弛，而是 II=3 独有的不可行性被隐藏了。
+
+于是可以给出一条判据：**下界是否被证明，取决于模型里有没有绝对时间**。这也解释了为什么把 `ILP_BALANCE` 加进来之后，II 搜索从一个"看起来能扫"的函数变成了一个"有单调性保证"的函数——II 每加 1，可行域单调增长，且下限是 MII。
+
+### 18.6 哪些算子还真的需要 II 搜索
+
+从上表看，MII < native II 的有：`gemm_w2` +4、`microspeech_2` +4、`gemm` +3、`conv2d_3x3` +2、`gemm_w3` +2、`microspeech_4` +2、`pb_2mm` +2。这些是 II 搜索真正有价值的对象，但它们全部是 ≥39 节点或 8×8 的算子，本次没纳入（≥49 节点目前 20 分钟布线无解，见 §16）。所以 II 搜索这件事目前没有可展示的收益，只有可展示的上界证明。
+
+### 18.7 复现
+
+```bash
+# 多种子（生成 runs/ms1/one.sh 后）
+bash runs/ms1/one.sh <kernel> <seed>          # CP_SAT_SEED=<seed>
+
+# II 下界：证明不可行
+.venv/bin/python tools/ilp/ilp_mapper.py --dfg out/<k>/dfg.xml --arch out/<k>/arch.json \
+    --ii 3 --max-ii 3 --hops 4 --time-limit 600 -o /tmp/pins.txt
+
+# II 下界被隐藏的条件（不要用于产出解）
+ILP_BALANCE=0 .venv/bin/python tools/ilp/ilp_mapper.py --dfg out/<k>/dfg.xml --arch out/<k>/arch.json \
+    --ii 3 --max-ii 3 --hops 8 --select-coloc off --time-limit 300 -o /tmp/pins.txt
+```
+
+### 18.8 结论
+
+1. 8/8 不是偶然：24 次独立运行（2–4 种放置、3–4 种路由）全部 mismatches = 0。同一批放置交给 A\* 只有 12/24。
+2. 这 8 个算子的 ILP 解已达理论最小 II（MII = 4 = native），没有 II 余量可榨。
+3. II < MII 在完整模型下 10 秒内证伪；能"解出来"只发生在丢掉绝对时间约束时，那种解不可用。
+4. 真正需要 II 搜索的是 39 节点以上的那几个，它们受布线求解时间限制，暂不可及。
+

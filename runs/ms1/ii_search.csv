@@ -1,0 +1,18 @@
+kernel,ii,model,status,hops,wall_s,note
+trmm,3,full model (absolute time),INFEASIBLE,,3,proved impossible in 3 s
+sum,3,full model (absolute time),INFEASIBLE,,5,proved impossible in 5 s
+array_add,3,full model (absolute time),INFEASIBLE,,4,proved impossible in 4 s
+fir,3,full model (absolute time),INFEASIBLE,,5,proved impossible in 5 s
+conv2,3,full model (absolute time),INFEASIBLE,,5,proved impossible in 5 s
+mac,3,full model (absolute time),INFEASIBLE,,6,proved impossible in 6 s
+array_cond,3,full model (absolute time),INFEASIBLE,,5,proved impossible in 5 s
+gemm_w1,3,full model (absolute time),INFEASIBLE,,5,proved impossible in 5 s
+trmm,3,ILP_BALANCE=0 + select-coloc off + hops=8,OPTIMAL,5,58,satisfiable only in modulo space
+sum,3,ILP_BALANCE=0 + select-coloc off + hops=8,FEASIBLE,17,240,modulo-space placement
+array_add,3,ILP_BALANCE=0 + select-coloc off + hops=8,FEASIBLE,15,300,hit the 300 s cap; modulo-space placement
+fir,3,ILP_BALANCE=0 + select-coloc off + hops=8,FEASIBLE,17,240,modulo-space placement
+conv2,3,ILP_BALANCE=0 + select-coloc off + hops=8,FEASIBLE,17,240,modulo-space placement
+mac,3,ILP_BALANCE=0 + select-coloc off + hops=8,FEASIBLE,22,242,modulo-space placement
+array_cond,3,ILP_BALANCE=0 + select-coloc off + hops=8,FEASIBLE,27,240,modulo-space placement
+gemm_w1,3,ILP_BALANCE=0 + select-coloc off + hops=8,FEASIBLE,27,242,modulo-space placement
+trmm,4,ILP_BALANCE=1 + select-coloc off + hops=8,OPTIMAL,7,17,II=4 feasible with the same relaxations
