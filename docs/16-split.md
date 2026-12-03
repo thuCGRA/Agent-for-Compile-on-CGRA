@@ -132,9 +132,12 @@ EMITCHK: PE_MEM_X0_Y1-T3 SOUTH would carry node 9 through the register and the c
 ```
 
 也就是说：布线成功、`noCongestion`、`noConflicts`，但**发射成配置包是非法的**（同一拍一个值既过寄存器
-又过交叉开关）。一起做遇到这种情况会作废这一轮重来；分开做原来要么直接失败，要么先写比特流再断言。
-修法：`emitConfigIsLegal(true)` 给冲突端口 `increastCongCost()`，这一轮作废、再来一轮 → `fir` 第 1 轮
-成功。这一项只在 `fir` 上改变结论，但它是"分开做会不会在发射阶段崩"的分界线。
+又过交叉开关）。一起做遇到这种情况是**放弃这个 II、去试 II+1**（`Map()` 末尾的 `EMITCHK` 分支；
+`gemm_w1`、`microspeech_2` 一起做时各因此升过一次 II）。`fir` 一起做时没碰到它：第 0 轮有拥塞，
+第 1 轮带着历史代价布出来的线恰好合法。分开做第 0 轮没有那份历史，布出了另一组线，撞上这条检查；
+而分开做不允许换 II（放置是按这个 II 给的），所以原来只能判失败。
+修法是**新加的行为，不是照搬一起做**：`emitConfigIsLegal(true)` 给冲突端口 `increastCongCost()`，
+这一轮作废、同一个 II 再来一轮 → `fir` 第 1 轮成功。
 
 ### 差异 4：绝对时刻（有用，但不必要）
 
