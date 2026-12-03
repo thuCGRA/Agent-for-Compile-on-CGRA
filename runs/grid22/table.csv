@@ -1,0 +1,243 @@
+kernel,nodes,placer,router,mii_mapper,ii,place_status,place_s,route_status,route_s,emit_s,map_total_s,sim_s,traces,matches,mismatches,no_result,verdict,fail_stage,error,placement_same_as_pf,route_rounds,place_first_solution_s,place_gap,route_first_solution_s,route_gap,reused_from,mapper_sha,sim_sha
+trmm,11,pf,joint,4,4,OK,0.9,(joint),0.0,0.0,0.9,16.39,992,4960,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+trmm,11,pf,pf,4,4,OK,0.9,OK,0.1,0.0,1.0,16.86,992,4960,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+trmm,11,pf,mrrg,4,4,OK,0.9,OPTIMAL,31.92,0.1,32.92,17.18,992,4960,0,0,PASS,,,True,,,,16.31,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+trmm,11,sa,joint,4,4,OK,1.1,(joint),0.0,0.0,1.1,17.0,992,4960,0,0,PASS,,,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+trmm,11,sa,pf,4,4,OK,1.1,OK,0.1,0.0,1.2,16.86,992,4960,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+trmm,11,sa,mrrg,4,4,OK,1.1,OPTIMAL,31.92,0.1,33.12,17.18,992,4960,0,0,PASS,,,True,,,,16.31,0.0,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+trmm,11,cpsat,pf,4,4,OPTIMAL,17.3,OK,0.1,0.0,17.4,16.8,992,4960,0,0,PASS,,,False,1,10.32,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+trmm,11,cpsat,mrrg,4,4,OPTIMAL,17.3,OPTIMAL,18.22,0.0,35.52,16.7,992,4960,0,0,PASS,,,False,,10.32,0.0,11.25,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+trmm,11,pf,pf+lat,4,4,OK,0.9,OK,0.1,0.0,1.0,16.73,992,4960,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+trmm,11,sa,pf+lat,4,4,OK,1.1,OK,0.1,0.0,1.2,16.73,992,4960,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+trmm,11,cpsat,pf+lat,4,4,OPTIMAL,17.3,OK,0.2,0.0,17.5,19.89,992,4960,0,0,PASS,,,False,1,10.32,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,pf,joint,4,4,OK,3.2,(joint),0.0,0.0,3.2,0.02,1,87,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,pf,pf,4,4,OK,3.2,OK,0.1,0.0,3.3,0.02,1,87,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,pf,mrrg,4,4,OK,3.2,OPTIMAL,111.47,0.1,114.77,0.02,1,87,0,0,PASS,,,True,,,,74.48,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,sa,joint,4,4,OK,3.3,(joint),0.0,0.0,3.3,0.02,1,87,0,0,PASS,,,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,sa,pf,4,4,OK,3.3,OK,0.1,0.0,3.4,0.02,1,87,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,sa,mrrg,4,4,OK,3.3,OPTIMAL,111.47,0.1,114.87,0.02,1,87,0,0,PASS,,,True,,,,74.48,0.0,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,cpsat,pf,4,4,OPTIMAL,149.5,FAIL,0.3,0.0,149.8,,,,,,FAIL,route,"node 18 (MOVC) cannot be routed at its pin, lat = -1",False,1,14.37,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,cpsat,mrrg,4,4,OPTIMAL,149.5,OPTIMAL,103.89,0.1,253.49,0.02,1,87,0,0,PASS,,,False,,14.37,0.0,74.89,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,pf,pf+lat,4,4,OK,3.2,OK,0.1,0.0,3.3,0.02,1,87,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,sa,pf+lat,4,4,OK,3.3,OK,0.1,0.0,3.4,0.02,1,87,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+sum,18,cpsat,pf+lat,4,4,OPTIMAL,149.5,OK,0.4,0.0,149.9,0.02,1,87,0,0,PASS,,,False,1,14.37,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,pf,joint,4,4,OK,5.1,(joint),0.0,0.0,5.1,0.02,1,243,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,pf,pf,4,4,OK,5.1,OK,0.1,0.0,5.2,0.01,1,243,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,pf,mrrg,4,4,OK,5.1,OPTIMAL,168.64,0.0,173.74,0.01,1,243,0,0,PASS,,,True,,,,103.89,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,sa,joint,4,5,OK,25.8,(joint),0.0,0.0,25.8,0.02,1,243,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,sa,pf,4,5,OK,25.8,OK,0.2,0.0,26.0,0.01,1,243,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,sa,mrrg,4,5,OK,25.8,OPTIMAL,577.39,0.0,603.19,0.02,1,243,0,0,PASS,,,False,,,,236.78,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,cpsat,pf,4,4,OPTIMAL,28.6,OK,0.2,0.0,28.8,0.01,1,243,0,0,PASS,,,False,1,7.67,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,cpsat,mrrg,4,4,OPTIMAL,28.6,OPTIMAL,59.75,0.0,88.35,0.02,1,243,0,0,PASS,,,False,,7.67,0.0,42.63,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,pf,pf+lat,4,4,OK,5.1,OK,0.1,0.0,5.2,0.02,1,243,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,sa,pf+lat,4,5,OK,25.8,OK,0.2,0.0,26.0,0.02,1,243,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_add,20,cpsat,pf+lat,4,4,OPTIMAL,28.6,OK,0.2,0.0,28.8,0.02,1,243,0,0,PASS,,,False,1,7.67,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,pf,joint,4,4,OK,6.7,(joint),0.0,0.0,6.7,0.76,32,12512,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,pf,pf,4,4,OK,6.7,OK,0.4,0.0,7.1,0.79,32,12512,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,pf,mrrg,4,4,OK,6.7,FEASIBLE,909.93,0.0,916.63,0.66,32,12512,0,0,PASS,,,True,,,,100.94,0.463071,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,sa,joint,4,5,OK,29.2,(joint),0.0,0.0,29.2,0.87,32,12512,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,sa,pf,4,5,OK,29.2,OK,0.3,0.0,29.5,0.72,32,12512,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,sa,mrrg,4,5,OK,29.2,FEASIBLE,908.62,0.0,937.82,0.7,32,12512,0,0,PASS,,,False,,,,199.06,0.063362,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,cpsat,pf,4,4,OPTIMAL,46.1,FAIL,0.1,0.0,46.2,,,,,,FAIL,route,"node 6 (MUL) cannot be routed at its pin, lat = -1",False,1,5.91,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,cpsat,mrrg,4,4,OPTIMAL,46.1,OPTIMAL,44.01,0.0,90.11,0.59,32,12512,0,0,PASS,,,False,,5.91,0.0,33.95,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,pf,pf+lat,4,4,OK,6.7,OK,0.4,0.0,7.1,0.75,32,12512,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,sa,pf+lat,4,5,OK,29.2,OK,0.3,0.0,29.5,0.73,32,12512,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+fir,21,cpsat,pf+lat,4,4,OPTIMAL,46.1,FAIL,0.2,0.0,46.3,,,,,,FAIL,route,"node 7 (ADD) cannot be routed at its pin, lat = 33",False,1,5.91,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,pf,joint,4,4,OK,2.8,(joint),0.0,0.0,2.8,0.02,1,163,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,pf,pf,4,4,OK,2.8,OK,0.2,0.0,3.0,0.02,1,163,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,pf,mrrg,4,4,OK,2.8,OPTIMAL,333.86,0.1,336.76,0.01,1,163,0,0,PASS,,,True,,,,170.36,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,sa,joint,4,4,OK,2.7,(joint),0.0,0.0,2.7,0.02,1,163,0,0,PASS,,,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,sa,pf,4,4,OK,2.7,OK,0.2,0.0,2.9,0.02,1,163,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,sa,mrrg,4,4,OK,2.7,OPTIMAL,333.86,0.1,336.66,0.01,1,163,0,0,PASS,,,True,,,,170.36,0.0,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,cpsat,pf,4,4,OPTIMAL,175.4,FAIL,0.1,0.0,175.5,,,,,,FAIL,route,"node 21 (STOREB) cannot be routed at its pin, lat = -1",False,1,13.14,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,cpsat,mrrg,4,4,OPTIMAL,175.4,OPTIMAL,79.52,0.1,255.02,0.01,1,163,0,0,PASS,,,False,,13.14,0.0,42.95,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,pf,pf+lat,4,4,OK,2.8,OK,0.2,0.0,3.0,0.01,1,163,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,sa,pf+lat,4,4,OK,2.7,OK,0.2,0.0,2.9,0.01,1,163,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2,22,cpsat,pf+lat,4,4,OPTIMAL,175.4,OK,0.5,0.0,175.9,0.02,1,163,0,0,PASS,,,False,1,13.14,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,pf,joint,4,4,OK,3.6,(joint),0.0,0.0,3.6,0.02,1,167,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,pf,pf,4,4,OK,3.6,OK,0.2,0.0,3.8,0.02,1,167,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,pf,mrrg,4,4,OK,3.6,OPTIMAL,351.37,0.0,354.97,0.01,1,167,0,0,PASS,,,True,,,,167.19,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,sa,joint,4,4,OK,5.0,(joint),0.0,0.0,5.0,0.02,1,167,0,0,PASS,,,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,sa,pf,4,4,OK,5.0,OK,0.2,0.0,5.2,0.02,1,167,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,sa,mrrg,4,4,OK,5.0,OPTIMAL,351.37,0.0,356.37,0.01,1,167,0,0,PASS,,,True,,,,167.19,0.0,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,cpsat,pf,4,4,OPTIMAL,823.7,OK,0.4,0.0,824.1,0.02,1,167,0,0,PASS,,,False,1,9.89,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,cpsat,mrrg,4,4,OPTIMAL,823.7,OPTIMAL,150.54,0.1,974.34,0.02,1,167,0,0,PASS,,,False,,9.89,0.0,81.5,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,pf,pf+lat,4,4,OK,3.6,OK,0.2,0.0,3.8,0.02,1,167,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,sa,pf+lat,4,4,OK,5.0,OK,0.2,0.0,5.2,0.02,1,167,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac,22,cpsat,pf+lat,4,4,OPTIMAL,823.7,OK,0.4,0.0,824.1,0.02,1,167,0,0,PASS,,,False,1,9.89,0.0,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,pf,joint,4,4,OK,7.0,(joint),0.0,0.0,7.0,0.06,4,364,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,pf,pf,4,4,OK,7.0,OK,0.3,0.0,7.3,0.06,4,364,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,pf,mrrg,4,4,OK,7.0,OPTIMAL,347.51,0.1,354.61,0.06,4,364,0,0,PASS,,,True,,,,141.21,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,sa,joint,4,4,OK,6.9,(joint),0.0,0.0,6.9,0.06,4,364,0,0,PASS,,,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,sa,pf,4,4,OK,6.9,OK,0.3,0.0,7.2,0.06,4,364,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,sa,mrrg,4,4,OK,6.9,OPTIMAL,347.51,0.1,354.51,0.06,4,364,0,0,PASS,,,True,,,,141.21,0.0,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,cpsat,pf,4,4,FEASIBLE,901.2,OK,0.4,0.0,901.6,0.05,4,364,0,0,PASS,,,False,1,14.01,0.012712,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,cpsat,mrrg,4,4,FEASIBLE,901.2,OPTIMAL,104.63,0.1,1005.93,0.05,4,364,0,0,PASS,,,False,,14.01,0.012712,66.67,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,pf,pf+lat,4,4,OK,7.0,OK,0.3,0.0,7.3,0.06,4,364,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,sa,pf+lat,4,4,OK,6.9,OK,0.3,0.0,7.2,0.06,4,364,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+hpcg,24,cpsat,pf+lat,4,4,FEASIBLE,901.2,OK,0.4,0.0,901.6,0.06,4,364,0,0,PASS,,,False,1,14.01,0.012712,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,pf,joint,4,4,OK,9.9,(joint),0.0,0.0,9.9,0.02,1,243,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,pf,pf,4,4,OK,9.9,OK,0.5,0.0,10.4,0.02,1,243,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,pf,mrrg,4,4,OK,9.9,FEASIBLE,914.54,0.1,924.54,0.02,1,243,0,0,PASS,,,True,,,,167.15,0.95772,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,sa,joint,4,5,OK,38.9,(joint),0.0,0.0,38.9,0.02,1,243,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,sa,pf,4,5,OK,38.9,OK,0.3,0.0,39.2,0.02,1,243,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,sa,mrrg,4,5,OK,38.9,UNKNOWN,917.19,0.0,956.09,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=32 wall=901.23s wrote /tmp/pipe_route_tkll9sfn/routes.json,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,cpsat,pf,4,4,FEASIBLE,902.8,FAIL,0.1,0.0,902.9,,,,,,FAIL,route,"node 25 (MOVC) cannot be routed at its pin, lat = -1",False,1,15.65,0.066946,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,cpsat,mrrg,4,4,FEASIBLE,902.8,OPTIMAL,324.77,0.1,1227.67,0.02,1,243,0,0,PASS,,,False,,15.65,0.066946,91.96,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,pf,pf+lat,4,4,OK,9.9,OK,0.4,0.0,10.3,0.02,1,243,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,sa,pf+lat,4,5,OK,38.9,OK,0.3,0.0,39.2,0.02,1,243,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+array_cond,25,cpsat,pf+lat,4,4,FEASIBLE,902.8,OK,1.6,0.0,904.4,0.02,1,243,0,0,PASS,,,False,6,15.65,0.066946,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,pf,joint,4,5,OK,68.2,(joint),0.0,0.0,68.2,1.08,64,50112,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,pf,pf,4,5,OK,68.2,OK,0.5,0.0,68.7,1.15,64,50112,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,pf,mrrg,4,5,OK,68.2,FEASIBLE,914.14,0.1,982.44,1.11,64,50112,0,0,PASS,,,True,,,,193.18,0.455331,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,sa,joint,4,5,OK,33.6,(joint),0.0,0.0,33.6,1.1,64,50112,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,sa,pf,4,5,OK,33.6,OK,0.4,0.0,34.0,1.05,64,50112,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,sa,mrrg,4,5,OK,33.6,FEASIBLE,912.81,0.1,946.51,1.24,64,50112,0,0,PASS,,,False,,,,211.52,0.809124,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,cpsat,pf,4,4,FEASIBLE,901.1,FAIL,0.2,0.0,901.3,,,,,,FAIL,route,"node 9 (MUL) cannot be routed at its pin, lat = -1",False,1,13.48,0.025862,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,cpsat,mrrg,4,4,FEASIBLE,901.1,OPTIMAL,107.41,0.0,1008.51,0.89,64,50112,0,0,PASS,,,False,,13.48,0.025862,53.54,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,pf,pf+lat,4,5,OK,68.2,OK,0.5,0.0,68.7,1.09,64,50112,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,sa,pf+lat,4,5,OK,33.6,OK,0.4,0.0,34.0,1.06,64,50112,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w1,26,cpsat,pf+lat,4,4,FEASIBLE,901.1,FAIL,0.2,0.0,901.3,,,,,,FAIL,route,"node 10 (ADD) cannot be routed at its pin, lat = 31",False,1,13.48,0.025862,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,pf,joint,4,6,OK,34.8,(joint),0.0,0.0,34.8,4.88,40,694360,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,pf,pf,4,6,OK,34.8,OK,0.4,0.0,35.2,4.89,40,694360,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,pf,mrrg,4,6,OK,34.8,OPTIMAL,497.04,0.1,531.94,4.99,40,694360,0,0,PASS,,,True,,,,221.2,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,sa,joint,4,5,OK,37.0,(joint),0.0,0.0,37.0,4.45,40,694360,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,sa,pf,4,5,OK,37.0,OK,0.4,0.0,37.4,4.73,40,694360,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,sa,mrrg,4,5,OK,37.0,OPTIMAL,326.47,0.0,363.47,4.26,40,694360,0,0,PASS,,,False,,,,202.18,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,cpsat,pf,4,4,FEASIBLE,901.6,FAIL,0.3,0.0,901.9,,,,,,FAIL,route,"node 10 (ADD) cannot be routed at its pin, lat = -1",False,1,13.83,0.032,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,cpsat,mrrg,4,4,FEASIBLE,901.6,OPTIMAL,146.52,0.1,1048.22,4.17,40,694259,101,0,FAIL,sim,101 wrong value(s),False,,13.83,0.032,63.89,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,pf,pf+lat,4,6,OK,34.8,OK,0.3,0.0,35.1,4.69,40,694360,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,sa,pf+lat,4,5,OK,37.0,OK,0.4,0.0,37.4,4.66,40,694360,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_1,26,cpsat,pf+lat,4,4,FEASIBLE,901.6,FAIL,0.2,0.0,901.8,,,,,,FAIL,route,"node 10 (ADD) cannot be routed at its pin, lat = 28",False,1,13.83,0.032,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,pf,joint,4,4,OK,4.8,(joint),0.0,0.0,4.8,0.01,1,163,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,pf,pf,4,4,OK,4.8,OK,0.3,0.0,5.1,0.01,1,163,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,pf,mrrg,4,4,OK,4.8,OPTIMAL,752.55,0.0,757.35,0.02,1,163,0,0,PASS,,,True,,,,377.64,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,sa,joint,4,5,OK,25.6,(joint),0.0,0.0,25.6,0.01,1,163,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,sa,pf,4,5,OK,25.6,OK,0.3,0.0,25.9,0.02,1,163,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,sa,mrrg,4,5,OK,25.6,FEASIBLE,917.2,0.1,942.9,0.02,1,163,0,0,PASS,,,False,,,,603.32,0.979346,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,cpsat,pf,4,4,FEASIBLE,901.4,FAIL,0.0,0.0,901.4,,,,,,FAIL,route,"node 28 (MOVC) cannot be routed at its pin, lat = -1",False,1,15.2,0.136,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,cpsat,mrrg,4,4,FEASIBLE,901.4,OPTIMAL,388.05,0.1,1289.55,0.02,1,163,0,0,PASS,,,False,,15.2,0.136,136.33,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,pf,pf+lat,4,4,OK,4.8,OK,0.2,0.0,5.0,0.01,1,163,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,sa,pf+lat,4,5,OK,25.6,OK,0.3,0.0,25.9,0.02,1,163,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv3,28,cpsat,pf+lat,4,4,FEASIBLE,901.4,OK,0.5,0.0,901.9,0.38,1,0,0,1,FAIL,sim,,False,1,15.2,0.136,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,pf,joint,4,4,OK,7.3,(joint),0.0,0.0,7.3,0.01,1,167,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,pf,pf,4,4,OK,7.3,OK,0.3,0.0,7.6,0.02,1,167,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,pf,mrrg,4,4,OK,7.3,FEASIBLE,912.8,0.1,920.2,0.02,1,167,0,0,PASS,,,True,,,,430.89,0.586886,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,sa,joint,4,4,OK,6.7,(joint),0.0,0.0,6.7,0.01,1,167,0,0,PASS,,,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,sa,pf,4,4,OK,6.7,OK,0.3,0.0,7.0,0.02,1,167,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,sa,mrrg,4,4,OK,6.7,FEASIBLE,912.8,0.1,919.6,0.02,1,167,0,0,PASS,,,True,,,,430.89,0.586886,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,cpsat,pf,4,4,FEASIBLE,901.5,FAIL,0.5,0.0,902.0,,,,,,FAIL,route,"node 34 (MOVC) cannot be routed at its pin, lat = -1",False,1,23.71,0.43649,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,cpsat,mrrg,4,4,FEASIBLE,901.5,OPTIMAL,372.15,0.1,1273.75,0.02,1,167,0,0,PASS,,,False,,23.71,0.43649,132.28,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,pf,pf+lat,4,4,OK,7.3,OK,0.3,0.0,7.6,0.01,1,167,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,sa,pf+lat,4,4,OK,6.7,OK,0.3,0.0,7.0,0.01,1,167,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults2,34,cpsat,pf+lat,4,4,FEASIBLE,901.5,OK,0.5,0.0,902.0,0.02,1,167,0,0,PASS,,,False,1,23.71,0.43649,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,pf,joint,6,6,OK,518.4,(joint),0.0,0.0,518.4,0.02,1,87,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,pf,pf,6,6,OK,518.4,OK,0.2,0.0,518.6,0.02,1,87,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,pf,mrrg,6,6,OK,518.4,OPTIMAL,894.09,0.1,1412.59,0.01,1,87,0,0,PASS,,,True,,,,402.77,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,sa,joint,6,6,OK,612.8,(joint),0.0,0.0,612.8,0.02,1,87,0,0,PASS,,,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,sa,pf,6,6,OK,612.8,OK,0.2,0.0,613.0,0.02,1,87,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,sa,mrrg,6,6,OK,612.8,OPTIMAL,894.09,0.1,1506.99,0.01,1,87,0,0,PASS,,,True,,,,402.77,0.0,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,cpsat,pf,6,6,FEASIBLE,929.9,OK,0.9,0.0,930.8,0.02,1,87,0,0,PASS,,,False,2,28.54,0.371429,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,cpsat,mrrg,6,6,FEASIBLE,929.9,FEASIBLE,918.48,0.1,1848.48,0.02,1,87,0,0,PASS,,,False,,28.54,0.371429,333.08,0.602604,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,pf,pf+lat,6,6,OK,518.4,OK,0.2,0.0,518.6,0.02,1,87,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,sa,pf+lat,6,6,OK,612.8,OK,0.2,0.0,613.0,0.02,1,87,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+mults1,36,cpsat,pf+lat,6,6,FEASIBLE,929.9,OK,2.6,0.0,932.5,0.02,1,87,0,0,PASS,,,False,3,28.54,0.371429,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,pf,joint,4,5,OK,1092.8,(joint),0.0,0.0,1092.8,0.02,1,331,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,pf,pf,4,5,OK,1092.8,OK,0.4,0.0,1093.2,0.02,1,331,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,pf,mrrg,4,5,OK,1092.8,UNKNOWN,922.06,0.0,2014.86,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=48 wall=901.39s wrote /tmp/pipe_route_g4ankuzi/routes.json,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,sa,joint,4,6,OK,50.5,(joint),0.0,0.0,50.5,0.02,1,331,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,sa,pf,4,6,OK,50.5,OK,0.4,0.0,50.9,0.02,1,331,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,sa,mrrg,4,6,OK,50.5,UNKNOWN,927.71,0.0,978.21,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=48 wall=901.47s wrote /tmp/pipe_route_zficqf_u/routes.json,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,cpsat,pf,4,4,FEASIBLE,901.5,OK,4.2,0.0,905.7,0.02,1,331,0,0,PASS,,,False,9,22.11,0.557656,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,cpsat,mrrg,4,4,FEASIBLE,901.5,OPTIMAL,668.09,0.1,1569.69,0.02,1,331,0,0,PASS,,,False,,22.11,0.557656,186.87,0.0,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,pf,pf+lat,4,5,OK,1092.8,OK,0.4,0.0,1093.2,0.02,1,331,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,sa,pf+lat,4,6,OK,50.5,OK,0.4,0.0,50.9,0.02,1,331,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+mac2,37,cpsat,pf+lat,4,4,FEASIBLE,901.5,OK,1.9,0.0,903.4,0.02,1,331,0,0,PASS,,,False,3,22.11,0.557656,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,pf,joint,4,4,OK,12.6,(joint),0.0,0.0,12.6,0.07,6,3138,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,pf,pf,4,4,OK,12.6,OK,0.3,0.0,12.9,0.08,6,3138,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,pf,mrrg,4,4,OK,12.6,UNKNOWN,911.89,0.0,924.49,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=46 wall=900.85s wrote /tmp/pipe_route_qkzu00sm/routes.json,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,sa,joint,4,4,OK,5.5,(joint),0.0,0.0,5.5,0.07,6,3138,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,sa,pf,4,4,OK,5.5,OK,0.2,0.0,5.7,0.07,6,3138,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,sa,mrrg,4,4,OK,5.5,FEASIBLE,911.86,0.1,917.46,0.1,6,3138,0,0,PASS,,,False,,,,569.75,0.858639,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,cpsat,pf,4,4,FEASIBLE,909.7,OK,1.8,0.0,911.5,0.09,6,3138,0,0,PASS,,,False,3,18.5,0.908903,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,cpsat,mrrg,4,4,FEASIBLE,909.7,FEASIBLE,911.11,0.0,1820.81,0.09,6,3138,0,0,PASS,,,False,,18.5,0.908903,343.69,0.517797,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,pf,pf+lat,4,4,OK,12.6,OK,0.3,0.0,12.9,0.07,6,3138,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,sa,pf+lat,4,4,OK,5.5,OK,0.2,0.0,5.7,0.07,6,3138,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_2x2,39,cpsat,pf+lat,4,4,FEASIBLE,909.7,OK,2.0,0.0,911.7,0.1,6,3120,18,0,FAIL,sim,18 wrong value(s),False,3,18.5,0.908903,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,pf,joint,9,9,OK,99.8,(joint),0.0,0.0,99.8,0.34,1,723,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,pf,pf,9,9,OK,99.8,OK,0.4,0.0,100.2,0.21,1,723,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,pf,mrrg,9,9,OK,99.8,UNKNOWN,961.69,0.0,1061.49,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=68 wall=902.71s wrote /tmp/pipe_route_y6x77do2/routes.json,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,sa,joint,9,9,OK,55.9,(joint),0.0,0.0,55.9,0.22,1,723,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,sa,pf,9,9,OK,55.9,OK,0.3,0.0,56.2,0.2,1,723,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,sa,mrrg,9,9,OK,55.9,UNKNOWN,952.76,0.0,1008.66,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=68 wall=903.41s wrote /tmp/pipe_route_vubysls8/routes.json,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,cpsat,pf,9,9,FEASIBLE,902.8,FAIL,0.4,0.0,903.2,,,,,,FAIL,route,"node 34 (CMERGE) cannot be routed at its pin, lat = -1",False,1,56.97,0.815296,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,cpsat,mrrg,9,9,FEASIBLE,902.8,INFEASIBLE,77.38,0.0,980.18,,,,,,FAIL,route,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=68 wall=43.58s wrote /tmp/pipe_route_opb0cyd9/routes.json,False,,56.97,0.815296,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,pf,pf+lat,9,9,OK,99.8,OK,0.5,0.0,100.3,0.21,1,723,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,sa,pf+lat,9,9,OK,55.9,OK,0.2,0.0,56.1,0.2,1,723,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm,49,cpsat,pf+lat,9,9,FEASIBLE,902.8,FAIL,3.7,0.0,906.5,,,,,,FAIL,route,"node 20 (STORE) cannot be routed at its pin, lat = 119",False,1,56.97,0.815296,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,pf,joint,8,8,OK,46.1,(joint),0.0,0.0,46.1,101.25,40,693880,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,pf,pf,8,8,OK,46.1,OK,0.2,0.0,46.3,118.03,40,693880,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,pf,mrrg,8,8,OK,46.1,UNKNOWN,939.71,0.0,985.81,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=69 wall=902.97s wrote /tmp/pipe_route_2br6jsxw/routes.json,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,sa,joint,8,8,OK,24.9,(joint),0.0,0.0,24.9,112.43,40,693880,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,sa,pf,8,8,OK,24.9,OK,0.4,0.0,25.3,191.24,40,693880,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,sa,mrrg,8,8,OK,24.9,UNKNOWN,953.57,0.0,978.47,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=69 wall=903.14s wrote /tmp/pipe_route_t_nmvy2c/routes.json,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,cpsat,pf,8,8,FEASIBLE,903.4,FAIL,0.1,0.0,903.5,,,,,,FAIL,route,"node 4 (SELECT) cannot be routed at its pin, lat = -1",False,1,51.28,0.719325,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,cpsat,mrrg,8,8,FEASIBLE,903.4,INFEASIBLE,65.64,0.0,969.04,,,,,,FAIL,route,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=69 wall=39.64s wrote /tmp/pipe_route_86h5gopp/routes.json,False,,51.28,0.719325,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,pf,pf+lat,8,8,OK,46.1,OK,0.2,0.0,46.3,129.98,40,693880,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,sa,pf+lat,8,8,OK,24.9,OK,0.4,0.0,25.3,198.66,40,693880,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_4,50,cpsat,pf+lat,8,8,FEASIBLE,903.4,FAIL,2.7,0.0,906.1,,,,,,FAIL,route,"node 20 (STORE) cannot be routed at its pin, lat = 96",False,1,51.28,0.719325,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,pf,joint,7,7,OK,52.9,(joint),0.0,0.0,52.9,0.78,64,50112,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,pf,pf,7,7,OK,52.9,OK,0.3,0.0,53.2,0.8,64,50112,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,pf,mrrg,7,7,OK,52.9,UNKNOWN,928.83,0.0,981.73,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=69 wall=903.24s wrote /tmp/pipe_route_cz1zlh_q/routes.json,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,sa,joint,7,8,OK,67.3,(joint),0.0,0.0,67.3,0.82,64,50112,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,sa,pf,7,8,OK,67.3,OK,0.7,0.0,68.0,0.99,64,50112,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,sa,mrrg,7,8,OK,67.3,UNKNOWN,961.6,0.0,1028.9,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=69 wall=903.75s wrote /tmp/pipe_route_ybc0_nh5/routes.json,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,cpsat,pf,7,7,FEASIBLE,913.0,FAIL,0.8,0.0,913.8,,,,,,FAIL,route,"node 29 (ADD) cannot be routed at its pin, lat = -1",False,1,27.88,0.745098,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,cpsat,mrrg,7,7,FEASIBLE,913.0,UNKNOWN,940.89,0.0,1853.89,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=69 wall=901.98s wrote /tmp/pipe_route_xs_7ffcv/routes.json,False,,27.88,0.745098,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,pf,pf+lat,7,7,OK,52.9,OK,0.3,0.0,53.2,0.77,64,50112,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,sa,pf+lat,7,8,OK,67.3,OK,0.8,0.0,68.1,3.28,64,50112,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w2,58,cpsat,pf+lat,7,7,FEASIBLE,913.0,FAIL,1.0,0.0,914.0,,,,,,FAIL,route,"node 29 (ADD) cannot be routed at its pin, lat = 50",False,1,27.88,0.745098,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,pf,joint,7,9,OK,288.2,(joint),0.0,0.0,288.2,2.95,40,694360,0,0,PASS,,,True,4,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,pf,pf,7,9,OK,288.2,OK,0.5,0.0,288.7,3.89,40,694360,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,pf,mrrg,7,9,OK,288.2,UNKNOWN,948.13,0.0,1236.33,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=74 wall=904.62s wrote /tmp/pipe_route_wkxpk0za/routes.json,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,sa,joint,7,10,OK,249.6,(joint),0.0,0.0,249.6,3.77,40,694360,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,sa,pf,7,10,OK,249.6,OK,0.6,0.0,250.2,3.74,40,694360,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,sa,mrrg,7,10,OK,249.6,UNKNOWN,957.67,0.0,1207.27,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=74 wall=905.21s wrote /tmp/pipe_route_t9gmr1xn/routes.json,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,cpsat,pf,7,7,FEASIBLE,903.0,FAIL,0.5,0.0,903.5,,,,,,FAIL,route,"node 25 (LOAD) cannot be routed at its pin, lat = -1",False,1,41.01,0.782713,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,cpsat,mrrg,7,7,FEASIBLE,903.0,INFEASIBLE,95.94,0.0,998.94,,,,,,FAIL,route,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=74 wall=56.8s wrote /tmp/pipe_route_s8abhv4n/routes.json,False,,41.01,0.782713,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,pf,pf+lat,7,9,OK,288.2,OK,0.5,0.0,288.7,3.73,40,694360,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,sa,pf+lat,7,10,OK,249.6,OK,0.6,0.0,250.2,3.73,40,694360,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_2,62,cpsat,pf+lat,7,7,FEASIBLE,903.0,FAIL,2.6,0.0,905.6,,,,,,FAIL,route,"node 20 (ADD) cannot be routed at its pin, lat = 65",False,1,41.01,0.782713,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,pf,joint,5,6,OK,24.5,(joint),0.0,0.0,24.5,0.1,6,3162,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,pf,pf,5,6,OK,24.5,OK,0.3,0.0,24.8,0.08,6,3162,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,pf,mrrg,5,6,OK,24.5,UNKNOWN,926.48,0.0,950.98,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=86 wall=902.59s wrote /tmp/pipe_route_e03bezla/routes.json,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,sa,joint,5,6,OK,61.3,(joint),0.0,0.0,61.3,0.08,6,3162,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,sa,pf,5,6,OK,61.3,OK,0.5,0.0,61.8,0.14,6,3162,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,sa,mrrg,5,6,OK,61.3,UNKNOWN,937.38,0.0,998.68,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=86 wall=902.19s wrote /tmp/pipe_route_zmx5vugj/routes.json,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,cpsat,pf,5,6,FEASIBLE,1804.0,OK,17.0,0.0,1821.0,0.1,6,3126,36,0,FAIL,sim,36 wrong value(s),False,9,46.72,0.961538,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,cpsat,mrrg,5,6,FEASIBLE,1804.0,INFEASIBLE,77.24,0.0,1881.24,,,,,,FAIL,route,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=86 wall=39.24s wrote /tmp/pipe_route_dxeyiqxr/routes.json,False,,46.72,0.961538,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,pf,pf+lat,5,6,OK,24.5,OK,0.3,0.0,24.8,0.08,6,3162,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,sa,pf+lat,5,6,OK,61.3,OK,0.5,0.0,61.8,0.11,6,3162,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+conv2d_3x3,70,cpsat,pf+lat,5,6,FEASIBLE,1804.0,FAIL,66.3,0.0,1870.3,,,,,,FAIL,route,"node 10 (STORE) restricted to (0,0,3)",False,30,46.72,0.961538,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,pf,joint,8,9,OK,130.3,(joint),0.0,0.0,130.3,0.07,1,771,0,0,PASS,,,True,2,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,pf,pf,8,9,OK,130.3,OK,0.3,0.0,130.6,0.08,1,771,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,pf,mrrg,8,9,OK,130.3,UNKNOWN,952.06,0.0,1082.36,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=104 wall=903.96s wrote /tmp/pipe_route_1te8lhtn/routes.json,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,sa,joint,8,9,OK,70.9,(joint),0.0,0.0,70.9,0.08,1,771,0,0,PASS,,,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,sa,pf,8,9,OK,70.9,OK,0.3,0.0,71.2,0.07,1,771,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,sa,mrrg,8,9,OK,70.9,UNKNOWN,967.56,0.0,1038.46,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=104 wall=906.0s wrote /tmp/pipe_route_m0nu0ydb/routes.json,False,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,cpsat,pf,8,8,FEASIBLE,904.1,FAIL,0.2,0.0,904.3,,,,,,FAIL,route,"node 58 (CMERGE) cannot be routed at its pin, lat = -1",False,1,75.34,0.857515,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,cpsat,mrrg,8,8,FEASIBLE,904.1,INFEASIBLE,149.58,0.0,1053.68,,,,,,FAIL,route,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=104 wall=86.51s wrote /tmp/pipe_route_ggd_oac3/routes.json,False,,75.34,0.857515,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,pf,pf+lat,8,9,OK,130.3,OK,0.3,0.0,130.6,0.07,1,771,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,sa,pf+lat,8,9,OK,70.9,OK,0.3,0.0,71.2,0.08,1,771,0,0,PASS,,,False,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+gemm_w3,79,cpsat,pf+lat,8,8,FEASIBLE,904.1,FAIL,2.4,0.0,906.5,,,,,,FAIL,route,"node 26 (ADD) cannot be routed at its pin, lat = 66",False,1,75.34,0.857515,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,pf,joint,8,8,OK,22.9,(joint),0.0,0.0,22.9,115.87,40,693880,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,pf,pf,8,8,OK,22.9,OK,0.3,0.0,23.2,132.24,40,693880,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,pf,mrrg,8,8,OK,22.9,UNKNOWN,959.51,0.0,982.41,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=105 wall=903.96s wrote /tmp/pipe_route_edvvh6b0/routes.json,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,sa,joint,8,8,OK,23.1,(joint),0.0,0.0,23.1,123.27,40,693880,0,0,PASS,,,True,,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,sa,pf,8,8,OK,23.1,OK,0.3,0.0,23.4,132.24,40,693880,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,sa,mrrg,8,8,OK,23.1,UNKNOWN,959.51,0.0,982.61,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=105 wall=903.96s wrote /tmp/pipe_route_edvvh6b0/routes.json,True,,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,cpsat,pf,8,8,FEASIBLE,903.0,FAIL,0.8,0.0,903.8,,,,,,FAIL,route,"node 26 (ADD) cannot be routed at its pin, lat = -1",False,1,57.58,0.83871,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,cpsat,mrrg,8,8,FEASIBLE,903.0,UNKNOWN,953.06,0.0,1856.06,,,,,,FAIL,route,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=105 wall=902.7s wrote /tmp/pipe_route_na6vbhcu/routes.json,False,,57.58,0.83871,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,pf,pf+lat,8,8,OK,22.9,OK,0.3,0.0,23.2,170.17,40,693880,0,0,PASS,,,True,1,,,,,,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,sa,pf+lat,8,8,OK,23.1,OK,0.3,0.0,23.4,170.17,40,693880,0,0,PASS,,,True,1,,,,,pf,21f9d8e55ae8cfeb,319273c3100b4c1a
+microspeech_3,80,cpsat,pf+lat,8,8,FEASIBLE,903.0,FAIL,3.4,0.0,906.4,,,,,,FAIL,route,"node 26 (ADD) cannot be routed at its pin, lat = 81",False,1,57.58,0.83871,,,,21f9d8e55ae8cfeb,319273c3100b4c1a

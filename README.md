@@ -196,6 +196,21 @@ runs/casefix/bin_split/cgra_xml_mapper -d dfg.xml -j arch.json -x 4 -y 4 -i <II>
 1–6 个端口的历史代价读回来（`HISTLOAD`，实验开关，不属于交接格式）就 22/22 逐字节相同。
 放置来自别的算法（CP-SAT、SA）时这条布线通路能不能同样 22/22，还没测。
 
+## 布局 × 布线的六种组合（22 个用例）
+
+布局 {PathFinder, SA, CP-SAT} × 布线 {PathFinder（`--pins_mode 7`）, MRRG}，交接只含 `节点 x y 相位`，II 由布局决定。脚本 `tools/pipe/grid22.py`，结果 `runs/grid22/table.csv`（长表）与 `runs/grid22/table_wide.csv`（每用例一行），说明见 [docs/17-grid.md](docs/17-grid.md)。
+
+| 组合 | 通过 | 失败的去向 |
+|---|---|---|
+| PF + PF | 22/22 | |
+| SA + PF | 22/22 | |
+| PF + MRRG | 13/22 | 9 个布线 900 s 内无解 |
+| SA + MRRG | 13/22 | 9 个布线 900 s 内无解 |
+| CP-SAT + PF | 7/22 | 14 个布不通，1 个有错值 |
+| CP-SAT + MRRG | 14/22 | 5 个证明无解，2 个超时，1 个有错值 |
+
+每格 1 次，6 个用例并行，时间只能比量级；≥49 节点的 7 个用例只有 PF 布线能过。
+
 ## 三件套版本
 
 | 组件 | 编译者 | 版本 | 为什么是这个 |
