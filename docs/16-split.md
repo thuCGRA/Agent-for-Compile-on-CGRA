@@ -245,6 +245,8 @@ JOBS=8 bash tools/casefix/split_hist.sh runs/casefix/split_hist <22 个用例名
 - `tools/casefix/split_vs_joint.py`：同一放置按 6 种交接方式（`phase`/`abs`/`abs+busy1`/
   `n-xy`/`n-phase`/`n-abs`）重跑布线并仿真，行写 `rows.jsonl`，汇总写 `table.csv`。
 - `tools/casefix/split_hist.sh`：一起做 → 打印放置与历史 → 干净布线 vs 带历史布线 → 比比特流。
+- 补丁对"一起做"没有影响：用 `runs/casefix/bin_split` 不带 pin 跑一遍 `bash scripts/cases_all.sh`
+  → **22/22**（`runs/casefix/all22_split.log`），22 份比特流与 `runs/casefix/all22/` 逐字节相同。
 - 不改 `out/` 里的二进制；`bin_split` 只在 `runs/casefix/` 下。
 
 ## 16.8 限制
