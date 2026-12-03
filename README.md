@@ -65,6 +65,7 @@ acc-thu/
 | `case_try.sh` | `BINDIR=… NTR=… bash scripts/case_try.sh <tag> <k> <grid> <nb> <bs>` | 用指定二进制组跑一个用例并仿真前 N 个 trace |
 | `m32.sh` | `source scripts/m32.sh && m32_setup` | 32 位宿主工具链（缺 `lib32stdc++-9-dev` 时自动取头文件到 `build/sysroot32/`） |
 | `port_upstream.sh` | `bash scripts/port_upstream.sh` | 从 `src/` 重建修好用例的三件套，输出到 `runs/casefix/bin_up`（不动 `out/`） |
+| `build_split.sh` | `bash scripts/build_split.sh` | 在上一步之上打「分步布线」补丁，输出到 `runs/casefix/bin_split`（不带 pin 时行为与 `bin_up` 相同） |
 | `map.sh` | `bash scripts/map.sh <k> [method] [II] [x] [y]` | `dfg.xml` + `arch.json` → `out/<k>/m<method>/`（含 `.bin`） |
 | `sim.sh` | `bash scripts/sim.sh <k> [method] [mem]` | `.bin` + `trace_0.txt` → `Matches/Mismatches` |
 | `run_all.sh` | `bash scripts/run_all.sh [k...]` | 以上串起来，打表 |
@@ -168,6 +169,32 @@ bash scripts/map.sh <k> && bash scripts/sim.sh <k>
 
 `microspeech_*` 用 2 banks × 16384 字（其余 2 × 2048）。`scripts/lib.sh` 的 `OUT` 现可由
 `ACC_OUT` 覆盖，新旧二进制组可以共存。
+
+## 放置与布线分两步做（PathFinder）
+
+PathFinder 一趟做完放置和布线是 22/22。把它自己的放置拿出来、布线单独做一步，补之前只有 4/22；
+现在是 **22/22、II 相同、0 错值，13 个比特流逐字节相同**。差在哪、怎么补的见
+[docs/16-split.md](docs/16-split.md)。
+
+```bash
+bash scripts/build_split.sh               # → runs/casefix/bin_split/
+# 第一步：放置。PLACEDUMP=1 让 mapper 打印它的放置（### PLACE node x y t lat）
+# 第二步：布线。放置文件每行 `node x y t [lat]`，不含任何走线
+runs/casefix/bin_split/cgra_xml_mapper -d dfg.xml -j arch.json -x 4 -y 4 -i <II> \
+    -t HyCUBE_4REG -m 0 --pins pins.txt --pins_mode 7
+```
+
+| 布线这一步缺的东西 | 补法 | 影响的用例 |
+| --- | --- | --- |
+| 多轮协商（原来每条边只布一次） | `--pins_mode 7`：照用原生的估计 + 布线 + 协商循环，只把每个节点的候选收窄到给定位置 | 4/22 → 20/22 |
+| A\* 每个（端口, 拍）只留最便宜的标签，绕路的走法先把每拍 4 跳的预算用光 | 失败后按"跳数优先"重搜一遍（`SPLIT_HOPSAFE=0` 可关） | gemm |
+| 发射器合法性检查不参与协商 | 检查不过时给冲突端口加历史代价、再来一轮（`SPLIT_EMITNEG=0` 可关） | fir |
+| 放置失败时悄悄 II+1 重做 | 所有 pin 都带相位时失败即停，不换 II | fir、gemm（补之前"成功"在 II 5、10 上） |
+
+交接必须带相位：只给 `x y` 是 17/22（4 个升了 II、1 个出错值）；绝对时刻 `lat` 可给可不给，
+22 个比特流相同。剩下 9 个比特流不同的用例，是一起做在最终 II 上协商过两轮的那些；把那一轮留下的
+1–6 个端口的历史代价读回来（`HISTLOAD`，实验开关，不属于交接格式）就 22/22 逐字节相同。
+放置来自别的算法（CP-SAT、SA）时这条布线通路能不能同样 22/22，还没测。
 
 ## 三件套版本
 
