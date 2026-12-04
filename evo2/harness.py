@@ -264,13 +264,16 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="score one program on a split")
     ap.add_argument("program")
     ap.add_argument("--split", default="fit", choices=["fit", "holdout", "all"])
+    ap.add_argument("--kernels", default="",
+                    help="comma-separated subset, e.g. trmm,mac (overrides --split)")
     ap.add_argument("--det", type=float, default=None)
     ap.add_argument("--ntr", type=int, default=None)
     ap.add_argument("--no-cache", action="store_true")
     ap.add_argument("--json-out", default="")
     ap.add_argument("--keep-work", action="store_true")
     a = ap.parse_args()
-    rep = evaluate(a.program, kernels=split.kernels(a.split),
+    ks = [k.strip() for k in a.kernels.split(",") if k.strip()] or split.kernels(a.split)
+    rep = evaluate(a.program, kernels=ks,
                    det=a.det if a.det is not None else split.budget(
                        "fit" if a.split != "holdout" else "holdout"),
                    ntr=a.ntr, use_cache=not a.no_cache, keep_work=a.keep_work)

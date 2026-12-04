@@ -27,8 +27,14 @@ CREDS="${CREDS:-$HOME/.config/cgra_agent/credentials.env}"
 
 REGEN=0; ARGS=()
 for a in "$@"; do
-  if [ "$a" = "--regen" ]; then REGEN=1; else ARGS+=("$a"); fi
+  case "$a" in
+    --regen)      REGEN=1 ;;                 # only regenerate config.yaml, then exit
+    --regen-run)  REGEN=1; RUN=1 ;;          # regenerate, then start the experiment
+    *)            ARGS+=("$a") ;;
+  esac
 done
+RUN="${RUN:-0}"
+[ "$REGEN" = "1" ] && [ "$RUN" = "0" ] && [ ${#ARGS[@]} -eq 0 ] && RUN="regen-only"
 
 if [ "$REGEN" = "1" ] || [ ! -f "$E/config.yaml" ]; then
   [ -f "$CREDS" ] || { echo "no $CREDS" >&2; exit 1; }
@@ -51,6 +57,11 @@ text = re.sub(r"(?m)^    api_key:.*$", "    api_key: %s" % env["CGRA_LLM_API_KEY
 open(out, "w", encoding="utf-8").write(text)
 print("wrote %s (model=%s)" % (out, env["CGRA_LLM_MODEL"]))
 PY
+fi
+
+if [ "$RUN" = "regen-only" ]; then
+  echo "config.yaml regenerated; run \`bash evo2/run.sh\` to start"
+  exit 0
 fi
 
 cd "$ROOT"
