@@ -1,0 +1,14 @@
+experiment=2026-12-03-place-route-grid
+source_commit=038dd955fa9f17df67ceb0f66f604e1d4477f4f1
+inputs=runs/casefix/all22 (22 kernels, 4x4)
+binaries=runs/casefix/bin_split
+mapper_sha256_prefix=21f9d8e55ae8cfeb
+simulator_sha256_prefix=319273c3100b4c1a
+cp_sat_threads=4
+cp_sat_seed=0
+sa_seed=0
+time_limit_per_solve=900s
+ii_span=2
+parallel_kernels=6
+microspeech_traces=40
+simcap=2000000

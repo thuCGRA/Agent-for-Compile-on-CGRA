@@ -44,11 +44,17 @@ struct arguments
 	int mapping_method = 0; // 0: PathFinderMapper, 1: SAMapper (SimulatedAnnealing),  HeuristicMapper will not be used
 	int max_II = 32;
 	std::string arch_name = "";
-	// 钉住放置：pins_file 为空时 PinnedMapper 退化成普通 PathFinder
-	std::string pins_file = "";
-	int pins_mode = 1; // 1=strict, 2=repair
-	std::string report_file = "";
 	lisa_arguments lisa_arg;
+	// External placement. Method 3 reads evo's JSON pins (1 strict, 2 repair);
+	// the PINHOOK path reads "idx x y t" text (0 off, 1/2/3/4, 6 inject, 7 pin-only).
+	std::string pins_file = "";
+	int pins_mode = 0;
+	std::string report_file = "";
+	int inject_busy = 0;         // INJECT_BUSY: occupancy check for the inject A*
+	// ROUTEGUIDE: external routing corridors (see tools/ilp/routes_to_guide.py)
+	std::string routes_file = "";
+	std::string route_path_file = ""; // ROUTEPATH: exact (PE, phase) sequence per edge
+	std::string port_path_file = ""; // PORTPATH: exact port chain per edge
 };
 
 inline arguments old_parse_arguments(int argn, char *argc[])
@@ -143,10 +149,14 @@ inline arguments parse_arguments(int argn, char *argc[]){
 		.add_option<int>("", "--max_II", "max II", 32)
 		.add_option<std::string>("", "--arch_name", "architecture name", "")
 		.add_option<bool>("", "--lisa_training", "lisa training", false)
-		.add_option<std::string>("", "--pins", "placement pins json (node/x/y/t)", "")
-		.add_option<int>("", "--pins_mode", "1=strict, 2=repair", 1)
+		.add_option<std::string>("", "--pins", "placement pins (m3: JSON; PINHOOK: idx x y t text)", "")
+		.add_option<int>("", "--pins_mode", "m3: 1 strict,2 repair; PINHOOK: 0 off,1 strict,2 spatial,3 prefer,4 repair,6 inject,7 pin-only", 0)
 		.add_option<std::string>("", "--report", "machine readable result json", "")
 		.add_option<std::string>("", "--dfg_id", "the dfg id used to generate training data", "none")
+		.add_option<int>("", "--inject_busy", "inject A*: 0 ignore occupancy,1 same cycle,2 same phase", 0)
+		.add_option<std::string>("", "--routes", "routing guide file (src dst max_hops n x y ...)", "")
+		.add_option<std::string>("", "--port-path", "exact per-edge port chain (see tools/ilp/mrrg_router.py)", "")
+		.add_option<std::string>("", "--route-path", "exact per-edge (PE, phase) sequence (see tools/ilp/routes_to_path.py)", "")
         .parse(argn, argc);
 
 	ret.dfg_filename = args.get_option<std::string>("--dfg");
@@ -170,6 +180,10 @@ inline arguments parse_arguments(int argn, char *argc[]){
 	ret.pins_mode = args.get_option<int>("--pins_mode");
 	ret.report_file = args.get_option<std::string>("--report");
 	lisa_arg.dfg_id = args.get_option<std::string>("--dfg_id");
+	ret.inject_busy = args.get_option<int>("--inject_busy"); // INJECT_BUSY:
+	ret.routes_file = args.get_option<std::string>("--routes");
+	ret.route_path_file = args.get_option<std::string>("--route-path");	ret.port_path_file = args.get_option<std::string>("--port-path");
+
 	ret.lisa_arg = lisa_arg;
 	assert(ret.dfg_filename!= "");
 	assert(ret.json_file_name!= "");

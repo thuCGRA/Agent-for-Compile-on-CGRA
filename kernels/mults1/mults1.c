@@ -12,7 +12,7 @@ int main() {
 
     int sum = 0;
 
-    for (i = 1; i < n-1; i++) {
+    for (i = 1; i < n-3; i++) { // was n-1: a[i+3] read past a[19]
         //DFGLoop: loop
 #ifdef CGRA_COMPILER
 please_map_me();

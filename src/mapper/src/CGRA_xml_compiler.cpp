@@ -125,12 +125,58 @@ int main(int argn, char *argc[])
 	}
 	mapper->enableBackTracking = true;
 	mapper->backTrackLimit = args.backtracklimit;
+	// PINHOOK: external placement pins. Method 3 has its own JSON loader and
+	// must not be fed through HeuristicMapper's text loader a second time.
+	if (mapping_method != 3)
+	{
+		mapper->pinsMode = args.pins_mode;
+		mapper->injectBusy = args.inject_busy; // INJECT_BUSY:
+		if (!args.pins_file.empty())
+		{
+			if (!mapper->loadPins(args.pins_file))
+			{
+				std::cout << "PIN: could not load " << args.pins_file << "\n";
+				return 1;
+			}
+		}
+		else
+		{
+			mapper->pinsMode = 0;
+		}
+	}
+
+	// ROUTEGUIDE: external routing corridors
+	if (!args.routes_file.empty())
+	{
+		if (!mapper->loadRoutes(args.routes_file))
+		{
+			std::cout << "ROUTEGUIDE: could not load " << args.routes_file << "\n";
+			return 1;
+		}
+	}
+
+	// ROUTEPATH: exact per-edge (PE, phase) sequences from the ILP router
+	if (!args.port_path_file.empty())
+	{
+		if (!mapper->loadPortPaths(args.port_path_file)) return 1;
+	}
+	if (!args.route_path_file.empty())
+	{
+		if (!mapper->loadRoutePaths(args.route_path_file))
+		{
+			std::cout << "ROUTEPATH: could not load " << args.route_path_file << "\n";
+			return 1;
+		}
+	}
 
 	//cout << "json_file_name = " << json_file_name << "\n";
 	// exit(EXIT_SUCCESS);
 
 	auto start = chrono::steady_clock::now();
 
+	// FAILFAST: a pinned solution is only valid at the II it was solved for.
+	bool injectGiven = (args.pins_mode == 6) || !args.port_path_file.empty() ||
+	                    !args.route_path_file.empty();
 	bool mappingSuccess = false;
 	while (!mappingSuccess)
 	{
@@ -185,6 +231,15 @@ int main(int argn, char *argc[])
 		mapper->congestionInfoFile.close();
 		if (!mappingSuccess)
 		{
+		// FAILFAST: do not retry -- a larger II would re-modulate the pinned phases
+		// and report success for a solution we never actually evaluated.
+		if (injectGiven)
+		{
+			delete tempCGRA;
+			std::cout << "### FAILFAST: infeasible at II = " << II
+					  << ", not retrying\n";
+			return 2;
+		}
 
 			for (DFGNode &node : currDFG.nodeList)
 			{

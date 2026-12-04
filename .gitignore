@@ -20,3 +20,6 @@ famou_*.log
 evo/config.mapper.yaml
 out/report/
 famou_data/*/report.html
+
+# ILP / 实验环境
+.venv/

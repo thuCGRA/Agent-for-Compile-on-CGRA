@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <memory>
 #include <bitset>
+#include <cstdlib>
 
 namespace CGRAXMLCompile
 {
@@ -24,6 +25,16 @@ namespace CGRAXMLCompile
 } /* namespace CGRAXMLCompile */
 
 
+
+static unsigned long saSeed()
+{
+	// SA_SEED=<n> makes the annealer reproducible; unset keeps it random.
+	const char *e = std::getenv("SA_SEED");
+	if (e != NULL && e[0] != '\0')
+		return std::strtoul(e, NULL, 10);
+	std::random_device r;
+	return (unsigned long)r();
+}
 
 bool CGRAXMLCompile::SAMapper::SAMap(CGRA *cgra, DFG *dfg)
 {
@@ -121,6 +132,7 @@ bool CGRAXMLCompile::SAMapper::SAMap(CGRA *cgra, DFG *dfg)
 	if (unmapped_node_numer == 0 && overuse_number == 0)
 	{
 		LOG(SA_) << "find a valid initial mapping, exit....II =" << this->cgra->get_t_max() << "\n";
+		dumpSAPlacement();
 		return true;
 	}
 
@@ -160,6 +172,10 @@ bool CGRAXMLCompile::SAMapper::SAMap(CGRA *cgra, DFG *dfg)
 		}
 	}
 
+	if (isCurrMappingValid())
+	{
+		dumpSAPlacement();
+	}
 	return isCurrMappingValid();
 }
 
@@ -411,8 +427,7 @@ float CGRAXMLCompile::SAMapper::inner_map()
 CGRAXMLCompile::DFGNode *CGRAXMLCompile::SAMapper::selectDFGNodeToUnmap()
 {
 
-	std::random_device r;
-	std::default_random_engine e1(r());
+	std::default_random_engine e1(saSeed());
 	std::uniform_int_distribution<int> uniform_dist(0, sortedNodeList.size() - 1);
 	return sortedNodeList[std::abs(std::round(uniform_dist(e1)))];
 
@@ -455,8 +470,7 @@ CGRAXMLCompile::DFGNode *CGRAXMLCompile::SAMapper::selectAParentForDFGNode(DFGNo
 		}
 	}
 	assert(candidates.size() > 0);
-	std::random_device r;
-	std::default_random_engine e1(r());
+	std::default_random_engine e1(saSeed());
 	std::uniform_int_distribution<int> uniform_dist(0, candidates.size() - 1);
 	return candidates[std::abs(std::round(uniform_dist(e1)))];
 }
@@ -895,7 +909,7 @@ std::vector<CGRAXMLCompile::DataPath *> CGRAXMLCompile::SAMapper::getRandomDPCan
 		}
 	}
 
-	unsigned seed = std::chrono::system_clock::now().time_since_epoch().count();
+	unsigned seed = saSeed();
 
 	shuffle(candidateDests.begin(), candidateDests.end(), std::default_random_engine(seed));
 
@@ -1233,6 +1247,23 @@ bool CGRAXMLCompile::SAMapper::Route(DFGNode *node,
 		assert(*failedNode != NULL);
 		return false;
 	}
+}
+
+void CGRAXMLCompile::SAMapper::dumpSAPlacement()
+{
+	// SAPIN: expose the SA placement so a two-stage pipeline can consume it.
+	std::cout << "### SAPIN " << dfg_node_placement.size() << " "
+			  << sortedNodeList.size() << " " << dfg->nodeList.size() << "\n";
+	for (DFGNode *node : sortedNodeList)
+	{
+		std::map<DFGNode *, std::pair<DataPath *, int> >::iterator it = dfg_node_placement.find(node);
+		if (it == dfg_node_placement.end() || it->second.first == NULL)
+			continue;
+		std::cout << "SAPIN " << node->idx << " "
+				  << it->second.first->getPE()->getName() << " "
+				  << it->second.second << "\n";
+	}
+	std::cout << "### SAPIN END\n";
 }
 
 std::string CGRAXMLCompile::SAMapper::mapStatus()

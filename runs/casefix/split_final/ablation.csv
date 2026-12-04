@@ -1,0 +1,13 @@
+config,array_add,array_cond,conv2,conv2d_2x2,conv2d_3x3,conv3,fir,gemm,gemm_w1,gemm_w2,gemm_w3,hpcg,mac,mac2,microspeech_1,microspeech_2,microspeech_3,microspeech_4,mults1,mults2,sum,trmm
+joint (no pins),PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS
+inject phase,20 wrong,emitter assert,10 wrong,no route,no route,11 wrong,no route,no route,PASS,PASS,no route,emitter assert,2 wrong,no route,no route,emitter assert,no route,emitter assert,2 wrong,emitter assert,PASS,PASS
+inject abs,PASS,emitter assert,PASS,emitter assert,emitter assert,PASS,emitter assert,no route,PASS,PASS,PASS,emitter assert,2 wrong,emitter assert,PASS,emitter assert,emitter assert,emitter assert,PASS,emitter assert,PASS,PASS
+inject abs+busy1,PASS,no route,PASS,emitter assert,no route,PASS,no route,PASS,PASS,PASS,PASS,no route,no route,PASS,PASS,no route,no route,PASS,PASS,3 wrong,PASS,PASS
+pinonly neither,PASS,PASS,PASS,PASS,PASS,PASS,no route,no route,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS
+pinonly hopsafe only,PASS,PASS,PASS,PASS,PASS,PASS,no route,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS
+pinonly emitneg only,PASS,PASS,PASS,PASS,PASS,PASS,PASS,no route,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS
+pinonly both,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS
+"pinonly both + history (bitstream vs joint, not simulated)",same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream
+pinonly both + phase only,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS
+"pinonly x,y only",PASS,PASS,PASS,PASS,12 wrong,PASS,II drifted,PASS,PASS,II drifted,PASS,PASS,PASS,PASS,II drifted,II drifted,PASS,PASS,PASS,PASS,PASS,PASS
+"pinonly neither + history (bitstream vs joint, not simulated)",same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream,same bitstream

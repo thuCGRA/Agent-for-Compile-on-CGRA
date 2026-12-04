@@ -1,0 +1,5 @@
+468679d docs(split): the joint run answers an unencodable routing with II+1, not with another round
+2026-12-03 15:03:17
+21f9d8e55ae8cfeb  runs/casefix/bin_split/cgra_xml_mapper
+319273c3100b4c1a  runs/casefix/bin_split/hycube_simulator
+a8538aaaf2e944c4  runs/casefix/bin_split/libdfggenPass.so

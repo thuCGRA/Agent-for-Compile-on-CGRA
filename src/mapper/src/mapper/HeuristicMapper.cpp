@@ -27,6 +27,310 @@ namespace CGRAXMLCompile
 //
 //}
 
+
+// ===== PINHOOK: external placement pins ==============================
+// The mapper normally owns both placement and scheduling.  When a placement
+// comes from outside (an ILP solve, an annealer, an agent) we only want to
+// constrain *where* a node may land and let the existing A* routing and the
+// existing latency bookkeeping decide the rest.  Filtering the candidate queue
+// right after estimateRouting() is the narrowest place to do that: every
+// candidate already carries a DataPath, i.e. a concrete (PE, phase) pair, and
+// every candidate has already been proven routable from its parents.
+
+bool HeuristicMapper::loadPins(const std::string &path)
+{
+	std::ifstream f(path.c_str());
+	if (!f.is_open())
+	{
+		std::cout << "PIN: cannot open pins file " << path << "\n";
+		return false;
+	}
+	std::string line;
+	while (std::getline(f, line))
+	{
+		std::size_t hash = line.find('#');
+		if (hash != std::string::npos)
+			line = line.substr(0, hash);
+		std::istringstream iss(line);
+		int idx, x, y, t;
+		if (!(iss >> idx >> x >> y >> t))
+			continue;
+		PinEntry e;
+		e.x = x;
+		e.y = y;
+		e.t = t;
+		// PIN_LAT: optional fifth column, the node's absolute latency
+		int lat = -1;
+		if (!(iss >> lat))
+			lat = -1;
+		e.lat = lat;
+		pins[idx] = e;
+	}
+	pinsTotal = (int)pins.size();
+	std::cout << "PIN: loaded " << pinsTotal << " pin(s) from " << path
+			  << " (mode " << pinsMode << ")\n";
+	return true;
+}
+
+bool HeuristicMapper::applyPins(DFGNode *node, std::priority_queue<dest_with_cost> &estimatedRoutes)
+{
+	if (pinsMode == 0 || pins.empty())
+		return true;
+
+	std::map<int, PinEntry>::const_iterator it = pins.find(node->idx);
+	if (it == pins.end())
+	{
+		if (pinsMode == 1)
+		{
+			std::cout << "PIN: node " << node->idx << " (" << node->op
+					  << ") has no pin and pins_mode=strict\n";
+			return false;
+		}
+		return true;
+	}
+
+	const PinEntry &p = it->second;
+	std::vector<dest_with_cost> all;
+	while (!estimatedRoutes.empty())
+	{
+		all.push_back(estimatedRoutes.top());
+		estimatedRoutes.pop();
+	}
+
+	std::vector<dest_with_cost> keep;
+	for (std::size_t i = 0; i < all.size(); ++i)
+	{
+		DataPath *dp = all[i].dest;
+		if (dp == NULL)
+			continue;
+		PE *pe = dp->getPE();
+		if (pe == NULL)
+			continue;
+		if (pe->getPosition_X() != p.x || pe->getPosition_Y() != p.y)
+			continue;
+		// mode 2 is spatial-only: the phase stays the mapper's decision
+		if (pinsMode != 2 && p.t >= 0 && pe->get_t() != p.t)
+			continue;
+		keep.push_back(all[i]);
+	}
+
+	if (keep.empty())
+	{
+		++pinsRejected;
+		if (pinsMode == 3 || pinsMode == 4)
+		{
+			for (std::size_t i = 0; i < all.size(); ++i)
+				estimatedRoutes.push(all[i]);
+			std::cout << "PIN: node " << node->idx << " (" << node->op << ") pin ("
+					  << p.x << "," << p.y << "," << p.t << ") not offered; "
+					  << (pinsMode == 3 ? "prefer" : "repair") << " keeps "
+					  << all.size() << " candidate(s)\n";
+			return true;
+		}
+		std::cout << "PIN: node " << node->idx << " (" << node->op << ") pin ("
+				  << p.x << "," << p.y << "," << p.t << ") not among " << all.size()
+				  << " candidate(s); fail\n";
+		return false;
+	}
+
+	for (std::size_t i = 0; i < keep.size(); ++i)
+		estimatedRoutes.push(keep[i]);
+	++pinsApplied;
+	return true;
+}
+
+// ===== ROUTEGUIDE: external routing corridors =========================
+bool HeuristicMapper::loadRoutes(const std::string &path)
+{
+	std::ifstream in(path.c_str());
+	if (!in)
+	{
+		std::cout << "ROUTEGUIDE: cannot open " << path << "\n";
+		return false;
+	}
+	guides.clear();
+	routesTotal = 0;
+	std::string line;
+	while (std::getline(in, line))
+	{
+		if (line.empty() || line[0] == '#')
+			continue;
+		std::istringstream ss(line);
+		int src = 0, dst = 0, maxh = 0, n = 0;
+		if (!(ss >> src >> dst >> maxh >> n) || n <= 0)
+			continue;
+		RouteGuide g;
+		g.maxHops = maxh;
+		for (int i = 0; i < n; ++i)
+		{
+			int x = 0, y = 0;
+			if (!(ss >> x >> y))
+				break;
+			g.pes.insert(std::make_pair(x, y));
+		}
+		if (g.pes.empty())
+			continue;
+		guides[std::make_pair(src, dst)] = g;
+		++routesTotal;
+	}
+	std::cout << "ROUTEGUIDE: loaded " << routesTotal << " edge corridor(s) from " << path << "\n";
+	return routesTotal > 0;
+}
+// ===== end ROUTEGUIDE =================================================
+
+// ROUTEPATH: parse "src dst nsteps x0 y0 t0 x1 y1 t1 ..." per line.
+bool HeuristicMapper::loadRoutePaths(const std::string &path)
+{
+	std::ifstream in(path.c_str());
+	if (!in)
+	{
+		std::cout << "ROUTEPATH: cannot open " << path << "\n";
+		return false;
+	}
+	std::string line;
+	while (std::getline(in, line))
+	{
+		std::string::size_type h = line.find('#');
+		if (h != std::string::npos)
+			line = line.substr(0, h);
+		std::istringstream ss(line);
+		int src, dst, n;
+		if (!(ss >> src >> dst >> n) || n <= 0)
+			continue;
+		EdgePath ep;
+		bool ok = true;
+		for (int i = 0; i < n; ++i)
+		{
+			int x, y, t;
+			if (!(ss >> x >> y >> t))
+			{
+				ok = false;
+				break;
+			}
+			ep.steps.push_back(std::make_pair(std::make_pair(x, y), t));
+		}
+		if (!ok)
+		{
+			std::cout << "ROUTEPATH: truncated line for edge " << src << " -> " << dst << "\n";
+			return false;
+		}
+		edgePaths[std::make_pair(src, dst)] = ep;
+		++edgePathsTotal;
+	}
+	std::cout << "ROUTEPATH: loaded " << edgePathsTotal << " edge path(s)\n";
+	return edgePathsTotal > 0;
+}
+
+
+// ===== PORTPATH: begin
+// Resolve a route-dump port name to the live Port object.  The spellings come
+// from PathFinderMapper's own printing code, so this covers exactly the names
+// that can appear in a *.routeInfo.log.
+Port *CGRAXMLCompile::HeuristicMapper::resolvePort(PE *pe, const std::string &name)
+{
+	if (!pe) return NULL;
+	std::string nm = name;
+	if (nm.empty()) return NULL;
+	if (getenv("PORTPATH_DEBUG"))
+		std::cerr << "PORTPATH: resolve " << nm << " at " << pe->getName()
+		          << std::endl;
+
+	std::vector<std::string> parts;
+	std::string cur;
+	for (size_t i = 0; i < nm.size(); i++)
+	{
+		if (nm[i] == '.')
+		{
+			parts.push_back(cur);
+			cur.clear();
+		}
+		else
+		{
+			cur.push_back(nm[i]);
+		}
+	}
+	parts.push_back(cur);
+
+	if (parts.size() >= 2)
+	{
+		Module *fu = pe->getSubMod(parts[0]);
+		if (!fu) return NULL;
+		if (parts.size() == 2)
+		{
+			if (parts[1] == "DP0_T") return fu->getOutPort("DP0_T");
+			return fu->getInPort(parts[1]);
+		}
+		Module *dp = fu->getSubMod(parts[1]);
+		if (!dp) return NULL;
+		if (parts[2] == "T") return dp->getOutPort("T");
+		return dp->getInPort(parts[2]);
+	}
+
+	if (nm.size() > 6 && nm.compare(nm.size() - 6, 6, "_XBARI") == 0)
+		return pe->getInternalPort(nm);
+	// Module::getSingleRegPort() has its assert() commented out and no return
+	// statement, so a name miss hands back a garbage pointer.  getRegPort()
+	// keeps its assert and returns the (_RI, _RO) pair; pick the right side.
+	if (nm.size() > 3 && nm.compare(nm.size() - 3, 3, "_RO") == 0)
+		return pe->getRegPort(nm.substr(0, nm.size() - 3)).second;
+	if (nm.size() > 3 && nm.compare(nm.size() - 3, 3, "_RI") == 0)
+		return pe->getRegPort(nm.substr(0, nm.size() - 3)).first;
+	// Dispatch on the suffix instead of probing: Module::getInPort() asserts
+	// rather than returning NULL, so a wrong probe aborts the process.
+	if (nm.size() > 2 && nm.compare(nm.size() - 2, 2, "_I") == 0)
+		return pe->getInPort(nm);
+	if (nm.size() > 2 && nm.compare(nm.size() - 2, 2, "_O") == 0)
+		return pe->getOutPort(nm);
+	std::cerr << "PORTPATH: unknown port name " << nm << std::endl;
+	return NULL;
+}
+
+bool CGRAXMLCompile::HeuristicMapper::loadPortPaths(const std::string &path)
+{
+	std::ifstream fh(path.c_str());
+	if (!fh.is_open())
+	{
+		std::cout << "PORTPATH: cannot open " << path << "\n";
+		return false;
+	}
+	std::string line;
+	bool absolute = false;
+	while (std::getline(fh, line))
+	{
+		// PORTPATH_V2: a header explicitly versions the per-step layout.
+		if (line.find("# cgra-portpath/2") == 0) { absolute = true; continue; }
+		if (line.find("# cgra-portpath/1") == 0) { absolute = false; continue; }
+		std::string::size_type h = line.find('#');
+		if (h != std::string::npos) line = line.substr(0, h);
+		std::istringstream ss(line);
+		int src, dst, n;
+		if (!(ss >> src >> dst >> n)) continue;
+		if (n <= 0) continue;
+		PortPath pp;
+		for (int i = 0; i < n; i++)
+		{
+			PortStep st;
+			bool readOk = absolute
+				? bool(ss >> st.x >> st.y >> st.t >> st.cycle >> st.port)
+				: bool(ss >> st.x >> st.y >> st.t >> st.port);
+			if (!readOk) break;
+			pp.steps.push_back(st);
+		}
+		if ((int)pp.steps.size() == n)
+		{
+			portPaths[std::make_pair(src, dst)] = pp;
+			portPathsTotal++;
+		}
+	}
+	std::cout << "PORTPATH: loaded " << portPathsTotal << " port-level route(s)";
+	if (absolute) std::cout << " (v2 absolute cycles)";
+	std::cout << "\n";
+	return portPathsTotal > 0;
+}
+// ===== PORTPATH: end
+
+// ===== end PINHOOK ===================================================
+
 } /* namespace CGRAXMLCompile */
 
 void CGRAXMLCompile::HeuristicMapper::SortTopoGraphicalDFG()

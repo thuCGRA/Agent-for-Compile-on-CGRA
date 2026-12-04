@@ -117,6 +117,8 @@ public:
 
 protected:
 
+	void dumpSAPlacement();  // SAPIN: expose the placement
+
 	int congest_num;
 	int routing_num;
 

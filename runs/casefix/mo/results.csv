@@ -1,0 +1,55 @@
+kernel,mem_order,rep,ii,traces_run,matches,mismatches,no_result,verdict,map_seconds,pair
+fir,2,a,4,32,12512,0,0,PASS,3,store=8 load=12 latS=11 latL=8 gap=3 ii=4 keyS=1024 keyL=1024 mode=2
+fir,2,b,4,32,12512,0,0,PASS,3,store=8 load=12 latS=11 latL=8 gap=3 ii=4 keyS=1024 keyL=1024 mode=2
+fir,1,b,4,32,12512,0,0,PASS,4,store=8 load=12 latS=11 latL=8 gap=3 ii=4 keyS=1024 keyL=1024 mode=1
+fir,0,a,4,32,12512,0,0,PASS,4,store=8 load=12 latS=11 latL=8 gap=3 ii=4 keyS=1024 keyL=1024 mode=0
+fir,0,b,4,32,12512,0,0,PASS,4,store=8 load=12 latS=11 latL=8 gap=3 ii=4 keyS=1024 keyL=1024 mode=0
+fir,1,a,4,32,12512,0,0,PASS,4,store=8 load=12 latS=11 latL=8 gap=3 ii=4 keyS=1024 keyL=1024 mode=1
+gemm_w1,0,a,5,64,50112,0,0,PASS,38,store=11 load=17 latS=16 latL=12 gap=4 ii=5 keyS=1024 keyL=1024 mode=0
+gemm_w1,0,b,5,64,50112,0,0,PASS,39,store=11 load=17 latS=16 latL=12 gap=4 ii=5 keyS=1024 keyL=1024 mode=0
+gemm_w1,1,a,5,64,50112,0,0,PASS,39,store=11 load=17 latS=16 latL=12 gap=4 ii=5 keyS=1024 keyL=1024 mode=1
+gemm,2,a,9,1,723,0,0,PASS,41,store=20 load=27 latS=17 latL=14 gap=3 ii=9 keyS=2048 keyL=2048 mode=2
+gemm,2,b,9,1,723,0,0,PASS,42,store=20 load=27 latS=17 latL=14 gap=3 ii=9 keyS=2048 keyL=2048 mode=2
+gemm_w1,2,a,5,64,50112,0,0,PASS,9,store=11 load=17 latS=14 latL=11 gap=3 ii=5 keyS=0 keyL=1024 mode=2
+gemm_w1,2,b,5,64,50112,0,0,PASS,9,store=11 load=17 latS=14 latL=11 gap=3 ii=5 keyS=0 keyL=1024 mode=2
+gemm,1,a,9,1,723,0,0,PASS,55,store=20 load=27 latS=17 latL=14 gap=3 ii=9 keyS=2048 keyL=2048 mode=1
+gemm,0,a,9,1,723,0,0,PASS,57,store=20 load=27 latS=17 latL=14 gap=3 ii=9 keyS=2048 keyL=2048 mode=0
+gemm,0,b,9,1,723,0,0,PASS,57,store=20 load=27 latS=17 latL=14 gap=3 ii=9 keyS=2048 keyL=2048 mode=0
+gemm,1,b,9,1,723,0,0,PASS,55,store=20 load=27 latS=17 latL=14 gap=3 ii=9 keyS=2048 keyL=2048 mode=1
+gemm_w1,1,b,5,64,50112,0,0,PASS,37,store=11 load=17 latS=16 latL=12 gap=4 ii=5 keyS=1024 keyL=1024 mode=1
+gemm_w2,2,a,7,64,50112,0,0,PASS,29,store=11 load=43 latS=17 latL=11 gap=6 ii=7 keyS=0 keyL=0 mode=2
+gemm_w2,2,b,7,64,50112,0,0,PASS,34,store=11 load=43 latS=17 latL=11 gap=6 ii=7 keyS=0 keyL=0 mode=2
+gemm_w2,0,a,7,64,50112,0,0,PASS,63,store=11 load=43 latS=17 latL=11 gap=6 ii=7 keyS=0 keyL=0 mode=0
+gemm_w2,0,b,7,64,50112,0,0,PASS,63,store=11 load=43 latS=17 latL=11 gap=6 ii=7 keyS=0 keyL=0 mode=0
+gemm_w2,1,a,7,64,50112,0,0,PASS,61,store=11 load=43 latS=17 latL=11 gap=6 ii=7 keyS=0 keyL=0 mode=1
+gemm_w2,1,b,7,64,50112,0,0,PASS,62,store=11 load=43 latS=17 latL=11 gap=6 ii=7 keyS=0 keyL=0 mode=1
+microspeech_1,0,a,4,40,694360,0,0,PASS,9,store=11 load=17 latS=14 latL=10 gap=4 ii=4 keyS=2048 keyL=3072 mode=0
+microspeech_1,0,b,4,40,694360,0,0,PASS,9,store=11 load=17 latS=14 latL=10 gap=4 ii=4 keyS=2048 keyL=3072 mode=0
+microspeech_1,2,a,5,40,694360,0,0,PASS,5,store=11 load=17 latS=15 latL=11 gap=4 ii=5 keyS=3072 keyL=3072 mode=2
+microspeech_1,1,a,6,40,694360,0,0,PASS,25,store=11 load=17 latS=15 latL=12 gap=3 ii=6 keyS=3072 keyL=3072 mode=1
+microspeech_1,2,b,5,40,694360,0,0,PASS,5,store=11 load=17 latS=15 latL=11 gap=4 ii=5 keyS=3072 keyL=3072 mode=2
+microspeech_1,1,b,6,40,694360,0,0,PASS,25,store=11 load=17 latS=15 latL=12 gap=3 ii=6 keyS=3072 keyL=3072 mode=1
+gemm_w3,1,a,9,1,771,0,0,PASS,145,store=21 load=51 latS=23 latL=14 gap=9 ii=9 keyS=0 keyL=1024 mode=1
+gemm_w3,1,b,9,1,771,0,0,PASS,150,store=21 load=51 latS=23 latL=14 gap=9 ii=9 keyS=0 keyL=1024 mode=1
+gemm_w3,0,a,8,1,689,82,0,FAIL,184,store=21 load=51 latS=23 latL=15 gap=8 ii=8 keyS=1024 keyL=0 mode=0
+gemm_w3,0,b,8,1,689,82,0,FAIL,185,store=21 load=51 latS=23 latL=15 gap=8 ii=8 keyS=1024 keyL=0 mode=0
+microspeech_3,0,a,8,40,693880,0,0,PASS,25,store=21 load=51 latS=23 latL=17 gap=6 ii=8 keyS=3072 keyL=2048 mode=0
+microspeech_2,0,a,10,40,694360,0,0,PASS,248,store=12 load=47 latS=23 latL=17 gap=6 ii=10 keyS=3072 keyL=3072 mode=0
+microspeech_2,0,b,10,40,694360,0,0,PASS,251,store=12 load=47 latS=23 latL=17 gap=6 ii=10 keyS=3072 keyL=3072 mode=0
+microspeech_2,1,a,10,40,694360,0,0,PASS,248,store=12 load=47 latS=23 latL=17 gap=6 ii=10 keyS=3072 keyL=3072 mode=1
+microspeech_2,1,b,10,40,694360,0,0,PASS,246,store=12 load=47 latS=23 latL=17 gap=6 ii=10 keyS=3072 keyL=3072 mode=1
+microspeech_3,0,b,8,40,693880,0,0,PASS,25,store=21 load=51 latS=23 latL=17 gap=6 ii=8 keyS=3072 keyL=2048 mode=0
+microspeech_3,1,a,8,40,693880,0,0,PASS,25,store=21 load=51 latS=23 latL=17 gap=6 ii=8 keyS=3072 keyL=2048 mode=1
+microspeech_3,1,b,8,40,693880,0,0,PASS,24,store=21 load=51 latS=23 latL=17 gap=6 ii=8 keyS=3072 keyL=2048 mode=1
+microspeech_3,2,a,8,40,693880,0,0,PASS,26,store=21 load=51 latS=23 latL=17 gap=6 ii=8 keyS=3072 keyL=2048 mode=2
+microspeech_3,2,b,8,40,693880,0,0,PASS,24,store=21 load=51 latS=23 latL=17 gap=6 ii=8 keyS=3072 keyL=2048 mode=2
+microspeech_4,0,a,8,40,693880,0,0,PASS,51,store=20 load=27 latS=17 latL=14 gap=3 ii=8 keyS=2048 keyL=2048 mode=0
+microspeech_4,0,b,8,40,693880,0,0,PASS,52,store=20 load=27 latS=17 latL=14 gap=3 ii=8 keyS=2048 keyL=2048 mode=0
+microspeech_4,1,a,8,40,693880,0,0,PASS,51,store=20 load=27 latS=17 latL=14 gap=3 ii=8 keyS=2048 keyL=2048 mode=1
+microspeech_4,1,b,8,40,693880,0,0,PASS,50,store=20 load=27 latS=17 latL=14 gap=3 ii=8 keyS=2048 keyL=2048 mode=1
+microspeech_4,2,a,8,40,693880,0,0,PASS,29,store=20 load=27 latS=17 latL=14 gap=3 ii=8 keyS=2048 keyL=2048 mode=2
+microspeech_4,2,b,8,40,693880,0,0,PASS,28,store=20 load=27 latS=17 latL=14 gap=3 ii=8 keyS=2048 keyL=2048 mode=2
+gemm_w3,2,a,,,,,,MAP_FAILED rc=0,1412,
+gemm_w3,2,b,,,,,,MAP_FAILED rc=0,1407,
+microspeech_2,2,a,,,,,,MAP_FAILED rc=124,1800,
+microspeech_2,2,b,,,,,,MAP_FAILED rc=124,1800,

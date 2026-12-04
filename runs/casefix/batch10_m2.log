@@ -1,0 +1,23 @@
+[conv2] 4x4 banks=2x2048 nodes=22 II=4 traces=1 run=1 matches=163 mismatches=0 no_result=0  PASS
+[sum] 4x4 banks=2x2048 nodes=18 II=4 traces=1 run=1 matches=87 mismatches=0 no_result=0  PASS
+[mac] 4x4 banks=2x2048 nodes=22 II=4 traces=1 run=1 matches=167 mismatches=0 no_result=0  PASS
+[array_add] 4x4 banks=2x2048 nodes=20 II=4 traces=1 run=1 matches=243 mismatches=0 no_result=0  PASS
+[fir] 4x4 banks=2x2048 nodes=21 II=4 traces=32 run=32 matches=12512 mismatches=0 no_result=0  PASS
+[hpcg] 4x4 banks=2x2048 nodes=24 II=4 traces=4 run=4 matches=364 mismatches=0 no_result=0  PASS
+[array_cond] 4x4 banks=2x2048 nodes=25 II=4 traces=1 run=1 matches=243 mismatches=0 no_result=0  PASS
+[trmm] 4x4 banks=2x2048 nodes=11 II=4 traces=992 run=992 matches=4960 mismatches=0 no_result=0  PASS
+[gemm_w1] 4x4 banks=2x2048 nodes=26 II=5 traces=64 run=64 matches=50112 mismatches=0 no_result=0  PASS
+[mults2] 4x4 banks=2x2048 nodes=34 II=4 traces=1 run=1 matches=167 mismatches=0 no_result=0  PASS
+[conv3] 4x4 banks=2x2048 nodes=28 II=4 traces=1 run=1 matches=163 mismatches=0 no_result=0  PASS
+[conv2d_2x2] 4x4 banks=2x2048 nodes=39 II=4 traces=6 run=6 matches=3138 mismatches=0 no_result=0  PASS
+[gemm] 4x4 banks=2x2048 nodes=49 II=9 traces=1 run=1 matches=723 mismatches=0 no_result=0  PASS
+[conv2d_3x3] 4x4 banks=2x2048 nodes=70 II=6 traces=6 run=6 matches=3162 mismatches=0 no_result=0  PASS
+[gemm_w2] 4x4 banks=2x2048 nodes=58 II=7 traces=64 run=64 matches=50112 mismatches=0 no_result=0  PASS
+[microspeech_1] 4x4 banks=2x16384 nodes=26 II=5 traces=2688 run=40 matches=694360 mismatches=0 no_result=0  PASS
+[microspeech_3] 4x4 banks=2x16384 nodes=80 II=8 traces=251 run=40 matches=693880 mismatches=0 no_result=0  PASS
+[microspeech_2] 4x4 banks=2x16384 nodes=62 II=10 traces=2688 run=40 matches=694360 mismatches=0 no_result=0  PASS
+[microspeech_4] 4x4 banks=2x16384 nodes=50 II=8 traces=251 run=40 matches=693880 mismatches=0 no_result=0  PASS
+[mults1] 4x4 banks=2x2048 nodes=36 II=6 traces=1 run=1 matches=87 mismatches=0 no_result=0  PASS
+[mac2] 4x4 banks=2x2048 nodes=37 II=5 traces=1 run=1 matches=331 mismatches=0 no_result=0  PASS
+[gemm_w3] nodes=79 traces=1 MAP FAILED (4x4)  Initial target II = 8 (ResMin II = 5 , RecMin II = 8, UserGiven II = 0 )
+BATCH10 m2 DONE

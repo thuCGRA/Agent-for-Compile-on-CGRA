@@ -1,0 +1,36 @@
+kernel,placing,routing,freedom,ii,matches,mismatches,stage,wall,error
+array_add,mapper,own,L2,4,243,0,done,0.2,
+array_add,astar,delegate,L1,4,223,20,done,1.2,20 wrong value(s)
+array_add,astar,mrrg,L2,,,,inject,49.1,mapper refused the placement
+array_add,sa,delegate,L1,4,223,20,done,1.1,20 wrong value(s)
+array_add,sa,mrrg,L2,,,,inject,49.1,mapper refused the placement
+array_add,ilp,delegate,L1,4,,,sim,46.3,no Matches/Mismatches line: hycube_simulator: /home/sutong/acc-thu-ilp/src/simulator/CGRATile.cpp:184: void HyCUBESim::C
+array_add,ilp,mrrg,L2,4,223,20,done,57.4,20 wrong value(s)
+mac,mapper,own,L2,4,167,0,done,0.2,
+mac,astar,delegate,L1,4,165,2,done,3.2,2 wrong value(s)
+mac,astar,mrrg,L2,4,,,sim,171.6,no Matches/Mismatches line: timeout after 120s
+mac,sa,delegate,L1,,,,inject,5.7,mapper refused the placement
+mac,sa,mrrg,L1,4,,,route,51.3,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=27 wall=45.01s   wrote /tmp/pipe_route_pifh669h/routes.json
+mac,ilp,delegate,L1,4,,,sim,166.1,no Matches/Mismatches line: timeout after 120s
+mac,ilp,mrrg,L2,4,,,sim,185.8,no Matches/Mismatches line: timeout after 120s
+fir,mapper,own,L2,4,391,0,done,0.2,
+fir,astar,delegate,L1,,,,inject,3.4,infeasible at II = 4 (no retry)
+fir,astar,mrrg,L2,4,,,sim,159.5,no Matches/Mismatches line: timeout after 120s
+fir,sa,delegate,L1,,,,inject,1.1,infeasible at II = 4 (no retry)
+fir,sa,mrrg,L2,4,,,sim,159.7,no Matches/Mismatches line: timeout after 120s
+fir,ilp,delegate,L1,,,,inject,46.2,infeasible at II = 4 (no retry)
+fir,ilp,mrrg,L1,4,,,route,49.5,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=24 wall=1.4s   wrote /tmp/pipe_route_850ax1fy/routes.j
+conv2,mapper,own,L2,4,163,0,done,0.2,
+conv2,astar,delegate,L1,4,153,10,done,1.4,10 wrong value(s)
+conv2,astar,mrrg,L1,4,,,route,7.0,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=25 wall=3.01s   wrote /tmp/pipe_route_omupg_bw/routes.
+conv2,sa,delegate,L1,4,153,10,done,1.4,10 wrong value(s)
+conv2,sa,mrrg,L1,4,,,route,7.1,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=25 wall=2.99s   wrote /tmp/pipe_route_5robrml1/routes.
+conv2,ilp,delegate,L1,4,,,sim,165.9,no Matches/Mismatches line: timeout after 120s
+conv2,ilp,mrrg,L1,4,,,route,49.4,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=25 wall=1.03s   wrote /tmp/pipe_route_vkap6c8n/routes.
+trmm,mapper,own,L2,4,5,0,done,0.2,
+trmm,astar,delegate,L1,4,5,0,done,0.5,
+trmm,astar,mrrg,L2,4,5,0,done,47.3,
+trmm,sa,delegate,L1,4,5,0,done,0.6,
+trmm,sa,mrrg,L2,4,5,0,done,47.3,
+trmm,ilp,delegate,L1,4,5,0,done,23.3,
+trmm,ilp,mrrg,L2,4,5,0,done,24.0,

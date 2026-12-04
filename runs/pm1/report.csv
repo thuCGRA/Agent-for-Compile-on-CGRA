@@ -1,0 +1,49 @@
+kernel,nodes,ii,placing,routing,seed,stage,step,solver_status,first_solution_s,gap,wall_s,cpu_share,eval_stage,matches,mismatches,ok,hops,regs,error
+trmm,11,4,PathFinder,PathFinder,0,route-native,place,,,,,,done,5,0,True,,,
+trmm,11,4,PathFinder,MRRG,0,route-native,route,OPTIMAL,72.1,0.0,99.84,0.193,done,5,0,True,14,13,
+trmm,11,4,PathFinder,PathFinder,1,route-native,place,,,,,,done,5,0,True,,,
+trmm,11,4,PathFinder,MRRG,1,route-native,route,OPTIMAL,91.69,0.0,123.34,0.181,done,5,0,True,14,13,
+trmm,11,4,SA,PathFinder,0,route-sa,place,,,,,,done,5,0,True,,,
+trmm,11,4,SA,MRRG,0,route-sa,route,OPTIMAL,81.53,0.0,117.58,0.179,done,5,0,True,14,13,
+sum,18,4,PathFinder,PathFinder,0,route-native,place,,,,,,done,87,0,True,,,
+sum,18,4,PathFinder,MRRG,0,route-native,route,OPTIMAL,303.48,0.0,367.77,0.228,done,87,0,True,31,13,
+sum,18,4,PathFinder,PathFinder,1,route-native,place,,,,,,done,87,0,True,,,
+sum,18,4,PathFinder,MRRG,1,route-native,route,OPTIMAL,266.91,0.0,314.23,0.231,done,87,0,True,31,13,
+sum,18,4,SA,PathFinder,0,route-sa,place,,,,,,done,87,0,True,,,
+sum,18,4,SA,MRRG,0,route-sa,route,OPTIMAL,209.62,0.0,318.67,0.242,done,87,0,True,31,13,
+array_add,20,4,PathFinder,PathFinder,0,route-native,place,,,,,,done,223,20,False,,,20 wrong value(s)
+array_add,20,4,PathFinder,MRRG,0,route-native,route,FEASIBLE,501.49,0.856158,901.43,0.272,inject,,,False,48,52,mapper refused the placement
+array_add,20,4,PathFinder,PathFinder,1,route-native,place,,,,,,done,223,20,False,,,20 wrong value(s)
+array_add,20,4,PathFinder,MRRG,1,route-native,route,OPTIMAL,331.21,0.0,705.7,0.271,done,243,0,True,34,49,
+array_add,20,4,SA,PathFinder,0,route-sa,place,,,,,,done,223,20,False,,,20 wrong value(s)
+array_add,20,4,SA,MRRG,0,route-sa,route,OPTIMAL,281.47,0.0,842.99,0.281,done,243,0,True,34,49,
+fir,21,4,PathFinder,PathFinder,0,route-native,place,,,,,,inject,,,False,,,infeasible at II = 4 (no retry)
+fir,21,4,PathFinder,MRRG,0,route-native,route,OPTIMAL,313.71,0.0,514.96,0.277,done,391,0,True,39,36,
+fir,21,4,PathFinder,PathFinder,1,route-native,place,,,,,,inject,,,False,,,infeasible at II = 4 (no retry)
+fir,21,4,PathFinder,MRRG,1,route-native,route,OPTIMAL,303.4,0.0,737.08,0.27,done,391,0,True,39,36,
+fir,21,4,SA,PathFinder,0,route-sa,place,,,,,,inject,,,False,,,infeasible at II = 4 (no retry)
+fir,21,4,SA,MRRG,0,route-sa,route,FEASIBLE,544.29,0.844114,901.48,0.272,done,391,0,True,49,54,
+conv2,22,4,PathFinder,PathFinder,0,route-native,place,,,,,,done,153,10,False,,,10 wrong value(s)
+conv2,22,4,PathFinder,MRRG,0,route-native,route,FEASIBLE,198.45,0.47262,901.95,0.408,done,163,0,True,47,41,
+conv2,22,4,PathFinder,PathFinder,1,route-native,place,,,,,,done,153,10,False,,,10 wrong value(s)
+conv2,22,4,PathFinder,MRRG,1,route-native,route,FEASIBLE,509.74,0.867202,902.1,0.281,done,163,0,True,51,46,
+conv2,22,4,SA,PathFinder,0,route-sa,place,,,,,,done,153,10,False,,,10 wrong value(s)
+conv2,22,4,SA,MRRG,0,route-sa,route,FEASIBLE,420.69,0.005389,901.56,0.284,done,163,0,True,43,43,
+mac,22,4,PathFinder,PathFinder,0,route-native,place,,,,,,done,165,2,False,,,2 wrong value(s)
+mac,22,4,PathFinder,MRRG,0,route-native,route,FEASIBLE,264.86,0.016219,901.39,0.626,done,167,0,True,47,30,
+mac,22,4,PathFinder,PathFinder,1,route-native,place,,,,,,done,165,2,False,,,2 wrong value(s)
+mac,22,4,PathFinder,MRRG,1,route-native,route,FEASIBLE,419.94,0.334406,900.99,0.63,done,167,0,True,47,34,
+mac,22,5,SA,PathFinder,0,route-sa,place,,,,,,done,165,2,False,,,2 wrong value(s)
+mac,22,5,SA,MRRG,0,route-sa,route,UNKNOWN,,,902.47,0.456,route,,,False,,,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=27 wall=902.55s   wrote /tmp/pipe_route_m_b26flf/routes.json
+array_cond,25,4,PathFinder,PathFinder,0,route-native,place,,,,,,done,223,20,False,,,20 wrong value(s)
+array_cond,25,4,PathFinder,MRRG,0,route-native,route,FEASIBLE,1704.83,0.798215,2702.19,0.417,done,243,0,True,54,55,
+array_cond,25,4,PathFinder,PathFinder,1,route-native,place,,,,,,done,223,20,False,,,20 wrong value(s)
+array_cond,25,4,PathFinder,MRRG,1,route-native,route,FEASIBLE,1912.03,0.023959,2703.5,0.419,done,243,0,True,60,59,
+array_cond,25,4,SA,PathFinder,0,route-sa,place,,,,,,done,223,20,False,,,20 wrong value(s)
+array_cond,25,4,SA,MRRG,0,route-sa,route,FEASIBLE,486.46,0.616894,2703.07,0.415,done,243,0,True,58,59,
+gemm_w1,26,4,PathFinder,PathFinder,0,route-native,place,,,,,,inject,,,False,,,mapper refused the placement
+gemm_w1,26,4,PathFinder,MRRG,0,route-native,route,OPTIMAL,131.78,0.0,268.61,0.705,done,783,0,True,54,31,
+gemm_w1,26,4,PathFinder,PathFinder,1,route-native,place,,,,,,inject,,,False,,,mapper refused the placement
+gemm_w1,26,4,PathFinder,MRRG,1,route-native,route,OPTIMAL,118.37,0.0,516.71,0.643,done,783,0,True,54,31,
+gemm_w1,26,4,SA,PathFinder,0,route-sa,place,,,,,,inject,,,False,,,mapper refused the placement
+gemm_w1,26,4,SA,MRRG,0,route-sa,route,FEASIBLE,457.8,0.959748,901.34,0.626,done,783,0,True,50,37,

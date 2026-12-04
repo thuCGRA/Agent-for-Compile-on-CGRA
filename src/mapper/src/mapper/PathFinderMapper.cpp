@@ -137,6 +137,40 @@ bool CGRAXMLCompile::PathFinderMapper::LeastCostPathAstar(LatPort start,
 		//		}
 	};
 
+	// ROUTEGUIDE: pick the corridor for edge (producer -> consumer)
+	const RouteGuide *routeGuide = NULL;
+	{
+		std::map<std::pair<int, int>, RouteGuide>::const_iterator rgit =
+			guides.find(std::make_pair(node->idx, currNode->idx));
+		if (rgit != guides.end())
+			routeGuide = &rgit->second;
+	}
+
+	// ROUTEPATH: exact (PE, phase) waypoints for this edge
+	const EdgePath *edgePath = NULL;
+	if (!edgePaths.empty())
+	{
+		std::map<std::pair<int, int>, EdgePath>::const_iterator epit =
+			edgePaths.find(std::make_pair(node->idx, currNode->idx));
+		if (epit != edgePaths.end())
+			edgePath = &epit->second;
+	}
+	std::map<std::pair<PE *, int>, int> guideIdx;
+	if (edgePath != NULL)
+	{
+		PE *startPE = start.second->findParentPE();
+		if (startPE == NULL || start.first % II != edgePath->steps[0].second ||
+		    std::make_pair(startPE->getPosition_X(), startPE->getPosition_Y()) !=
+		        edgePath->steps[0].first)
+		{
+			std::cout << "ROUTEPATH: path for edge " << node->idx << " -> " << currNode->idx
+			          << " does not start at the producer, ignoring it\n";
+			edgePath = NULL;
+		}
+		else
+			guideIdx[std::make_pair(startPE, start.first)] = 0;
+	}
+
 	std::priority_queue<port_heuristic> q;
 
 	q.push(port_heuristic(start, 0, lessthanII));
@@ -178,7 +212,18 @@ bool CGRAXMLCompile::PathFinderMapper::LeastCostPathAstar(LatPort start,
 			paths[currPort] = curr.path;
 			if (currPort == end)
 			{
-				finalPath = *curr.pathVec;
+				// ROUTEPATH: only accept the end once the whole sequence is consumed
+				bool rpDone = true;
+				if (edgePath != NULL)
+				{
+					PE *endPE = end.second->findParentPE();
+					std::map<std::pair<PE *, int>, int>::const_iterator rpEnd =
+						guideIdx.find(std::make_pair(endPE, end.first));
+					int rpEndIdx = (rpEnd == guideIdx.end()) ? -1 : rpEnd->second;
+					rpDone = (rpEndIdx == (int)edgePath->steps.size() - 1);
+				}
+				if (rpDone)
+					finalPath = *curr.pathVec;
 			}
 		}
 
@@ -225,6 +270,66 @@ bool CGRAXMLCompile::PathFinderMapper::LeastCostPathAstar(LatPort start,
 		for (LatPort nextLatPort : nextPorts)
 		{
 			Port *nextPort = nextLatPort.second;
+
+			// INJECT_BUSY: do not step onto a port another producer already holds
+			if (injectRouting && injectBusy > 0)
+			{
+				bool busy = false;
+				const std::vector<std::tuple<DFGNode *, int, int> > &occ = nextPort->getMappedNodes();
+				for (size_t oi = 0; oi < occ.size() && !busy; ++oi)
+				{
+					DFGNode *on = std::get<0>(occ[oi]);
+					if (on == NULL || on == node)
+						continue;
+					if (injectBusy >= 2 || std::get<2>(occ[oi]) == nextLatPort.first)
+						busy = true;
+				}
+				if (busy)
+					continue;
+			}
+
+			// ROUTEGUIDE: keep the search inside the supplied corridor
+			if (routeGuide != NULL)
+			{
+				PE *guideCurrPE = currPort.second->findParentPE();
+				PE *guideNextPE = nextPort->findParentPE();
+				if (guideNextPE != NULL && guideCurrPE != guideNextPE)
+				{
+					if (routeGuide->pes.find(std::make_pair(guideNextPE->getPosition_X(),
+					                                        guideNextPE->getPosition_Y())) == routeGuide->pes.end())
+						continue;
+					if (curr_hops_to_port[currPort] + 1 > routeGuide->maxHops)
+						continue;
+				}
+			}
+
+			// ROUTEPATH: follow the ILP sequence hop by hop, phase included
+			if (edgePath != NULL)
+			{
+				PE *rpCurrPE = currPort.second->findParentPE();
+				PE *rpNextPE = nextPort->findParentPE();
+				std::map<std::pair<PE *, int>, int>::const_iterator rpIt =
+					guideIdx.find(std::make_pair(rpCurrPE, currPort.first));
+				int rpIdx = (rpIt == guideIdx.end()) ? 0 : rpIt->second;
+				bool rpHop = (rpNextPE != NULL && rpCurrPE != NULL && rpNextPE != rpCurrPE);
+				bool rpReg = (nextLatPort.first != currPort.first);
+				if (rpHop || rpReg)
+				{
+					int rpNext = rpIdx + 1;
+					if (rpNext >= (int)edgePath->steps.size())
+						continue;
+					if (rpNextPE == NULL ||
+					    std::make_pair(rpNextPE->getPosition_X(), rpNextPE->getPosition_Y()) !=
+					        edgePath->steps[rpNext].first)
+						continue;
+					if (nextLatPort.first % II != edgePath->steps[rpNext].second)
+						continue;
+					guideIdx[std::make_pair(rpNextPE, nextLatPort.first)] = rpNext;
+				}
+				else if (rpNextPE != NULL)
+					guideIdx[std::make_pair(rpNextPE, nextLatPort.first)] = rpIdx;
+			}
+
 
 			if (nextLatPort.first > end.first)
 				continue; //continue if the next port has higher latency
@@ -707,6 +812,40 @@ bool CGRAXMLCompile::PathFinderMapper::estimateRouting(DFGNode *node,
 	LOG(ROUTE)<< "Candidate Dests = " << candidateDests.size() << "\n";
 	if (candidateDests.empty())
 		return false;
+
+	// PINONLY: with an external placement the candidate set *is* the answer.
+	// Narrow it before any estimation so the native estimate + Route() below
+	// run on exactly the (x, y, t) the solver chose, and Route() still gets to
+	// reject it if the live port graph cannot be routed.
+	if (pinsMode == 7)
+	{
+		std::map<int, PinEntry>::const_iterator itp = pins.find(node->idx);
+		if (itp == pins.end())
+		{
+			std::cout << "PINONLY: node " << node->idx << " (" << node->op << ") has no pin\n";
+			return false;
+		}
+		std::vector<DataPath *> keep;
+		for (DataPath *d : candidateDests)
+		{
+			PE *pe = d->getPE();
+			if (pe->getPosition_X() != itp->second.x || pe->getPosition_Y() != itp->second.y)
+				continue;
+			if (itp->second.t >= 0 && pe->T != itp->second.t)
+				continue;
+			keep.push_back(d);
+		}
+		if (keep.empty())
+		{
+			std::cout << "PINONLY: node " << node->idx << " (" << node->op << ") pin ("
+					  << itp->second.x << "," << itp->second.y << "," << itp->second.t
+					  << ") is not a free datapath among " << candidateDests.size() << " candidate(s)\n";
+			return false;
+		}
+		candidateDests = keep;
+		std::cout << "PINONLY: node " << node->idx << " (" << node->op << ") restricted to ("
+				  << itp->second.x << "," << itp->second.y << "," << itp->second.t << ")\n";
+	}
 	//	assert(candidateDests.size()!=0);
 	//	node->blacklistDest.clear();
 
@@ -899,7 +1038,10 @@ bool CGRAXMLCompile::PathFinderMapper::estimateRouting(DFGNode *node,
 	{
 		dest_with_cost top = estimatedRoutesTemp.top();
 		estimatedRoutesTemp.pop();
-		if (minLatDests[top.dest] == minLatSucc || !changed)
+		// ALLPHASE: with an external placement every phase must stay reachable.
+		// The minLatSucc filter below keeps only the earliest arrival phase, which
+		// silently hides later-phase destinations from applyPins().
+		if (pinsMode != 0 || minLatDests[top.dest] == minLatSucc || !changed)
 			estimatedRoutes.push(top);
 	}
 
@@ -951,6 +1093,10 @@ bool CGRAXMLCompile::PathFinderMapper::Route(DFGNode *node,
 			LOG(ROUTE) << "currDP:" << currDest.dest->getName() << ",currPE:" << currDest.dest->getPE()->getName() << "\n";
 			LOG(ROUTE) << "currNode:" << currDest.dest->getMappedNode()->idx << "\n";
 		}
+		// ALLPHASE: with 63 candidates a destination may already be taken; skip it
+		// instead of asserting (Debug builds used to abort here).
+		if (pinsMode != 0 && currDest.dest->getMappedNode() != NULL)
+			continue;
 		assert(currDest.dest->getMappedNode() == NULL);
 		LOG(ROUTE) << "alreadyMappedChilds = " << currDest.alreadyMappedChilds.size() << "\n";
 
@@ -1253,7 +1399,12 @@ int CGRAXMLCompile::PathFinderMapper::calculateCost(LatPort src,
 	int distance = regDiscourageFactor * ((nextPE->T - srcPE->T + cgra->get_t_max()) % cgra->get_t_max());
 
 	distance = distance * PETransitionCostFactor + next_to_src.second->getCongCost() + PortTransitionCost;
-	assert(distance > 0);
+	// CALCCOST: a non-positive heuristic cost is possible in inject mode
+	if (distance <= 0)
+	{
+		std::cout << "CALCCOST: distance=" << distance << " at " << __LINE__ << "\n";
+		distance = 1;
+	}
 
 	if (srcPE != nextPE)
 	{
@@ -1299,7 +1450,12 @@ int CGRAXMLCompile::PathFinderMapper::calculateCost(LatPort src,
 	//		}
 	//	}
 	//	dfg->unmappedMemOps = unmappedMemNodeCount;
-	assert(distance > 0);
+	// CALCCOST: a non-positive heuristic cost is possible in inject mode
+	if (distance <= 0)
+	{
+		std::cout << "CALCCOST: distance=" << distance << " at " << __LINE__ << "\n";
+		distance = 1;
+	}
 
 	if ((next_to_src.second->getName().compare("P") == 0) || (next_to_src.second->getName().compare("I1") == 0) || (next_to_src.second->getName().compare("I2") == 0))
 	{
@@ -1322,7 +1478,12 @@ int CGRAXMLCompile::PathFinderMapper::calculateCost(LatPort src,
 		}
 	}
 
-	assert(distance > 0);
+	// CALCCOST: a non-positive heuristic cost is possible in inject mode
+	if (distance <= 0)
+	{
+		std::cout << "CALCCOST: distance=" << distance << " at " << __LINE__ << "\n";
+		distance = 1;
+	}
 	return distance;
 }
 
@@ -1339,6 +1500,11 @@ bool CGRAXMLCompile::PathFinderMapper::Map(CGRA *cgra, DFG *dfg)
 
 	this->cgra = cgra;
 	this->dfg = dfg;
+
+	// INJECT: mode 6 replays a complete external solution instead of searching
+	if (pinsMode == 6)
+		return MapInjected(cgra, dfg);
+
 
 	Check_DFG_CGRA_Compatibility();
 
@@ -1440,6 +1606,12 @@ bool CGRAXMLCompile::PathFinderMapper::Map(CGRA *cgra, DFG *dfg)
 				std::priority_queue<dest_with_cost> estimatedRoutes;
 				DFGNode *failedNode;
 				isEstRouteSucc = estimateRouting(node, estimatedRoutes, &failedNode);
+				// PINHOOK: honour an externally supplied placement
+				if (isEstRouteSucc && !applyPins(node, estimatedRoutes))
+				{
+					failedNode = NULL;
+					isEstRouteSucc = false;
+				}
 
 				if (!isEstRouteSucc)
 				{
@@ -1659,6 +1831,784 @@ bool CGRAXMLCompile::PathFinderMapper::Map(CGRA *cgra, DFG *dfg)
 		return false;
 	}
 }
+
+// ===== INJECT: replay an external placement + routing solution ==========
+// The external solver (tools/ilp/cegra.py) produces, for every DFG node, a concrete
+// (x, y, t) and, for every DFG edge, a PE sequence.  estimateRouting()/Route() are a
+// greedy one-node-at-a-time heuristic: they speculatively require every parent edge
+// *and* every already-mapped child edge to be routable for a candidate before they
+// will even consider it, and they never backtrack.  That is why they reject placements
+// which a global model proves routable.  Mode 6 sidesteps the search completely.
+bool CGRAXMLCompile::PathFinderMapper::MapInjected(CGRA *cgra, DFG *dfg)
+{
+	std::string logBase = fNameLog1 + cgra->getCGRAName() + "_MTP=" + std::to_string(enableMutexPaths);
+	std::string mapLogName = logBase + "_Iter=0.mapping.csv";
+	std::string mapLatName = logBase + "_II=" + std::to_string(cgra->get_t_max()) + "_Iter=0.mappingwithlatency.txt";
+	std::ofstream injLog(mapLogName.c_str());
+	std::ofstream injLat(mapLatName.c_str());
+
+	const int ii = cgra->get_t_max();
+	int edgesRouted = 0;
+
+	// helper: the single DataPath inside a PE
+	auto firstDP = [](PE *pe) -> DataPath * {
+		if (pe == NULL)
+			return NULL;
+		for (Module *sm : pe->subModules)
+		{
+			if (FU *fu = dynamic_cast<FU *>(sm))
+			{
+				for (Module *sm2 : fu->subModules)
+				{
+					if (DataPath *d = dynamic_cast<DataPath *>(sm2))
+						return d;
+				}
+			}
+		}
+		return NULL;
+	};
+
+	// Mutex-path exclusion has to persist across edges, exactly as it does inside
+	// Route(): a fresh map per edge lets two values share a port in the same cycle,
+	// which corrupts the bitstream while keeping the value count right.
+	std::map<Port *, std::set<DFGNode *> > mutexPaths;
+
+	// BUILDPATH: deterministic replay of an ILP (PE, phase) sequence.
+	auto endsWith = [&](const std::string &nm, const std::string &suffix) -> bool {
+		return nm.size() >= suffix.size() &&
+		       nm.compare(nm.size() - suffix.size(), suffix.size(), suffix) == 0;
+	};
+
+	// Shortest chain of same-cycle, same-module moves from `from` to any port
+	// whose name ends with `suffix`. Bounded: a PE has ~25 ports.
+	auto intraPE = [&](LatPort from, const std::string &suffix, std::vector<LatPort> &out) -> bool {
+		out.clear();
+		std::map<Port *, Port *> prev;
+		std::vector<LatPort> frontier;
+		frontier.push_back(from);
+		std::set<Port *> seen;
+		seen.insert(from.second);
+		for (int depth = 0; depth < 6 && !frontier.empty(); ++depth)
+		{
+			std::vector<LatPort> next;
+			for (LatPort p : frontier)
+			{
+				std::vector<LatPort> cands = p.second->getMod()->getNextPorts(p, this);
+				for (LatPort c : cands)
+				{
+					if (c.first != from.first) // same cycle only
+						continue;
+					if (c.second->findParentPE() != from.second->findParentPE()) // stay in the PE
+						continue;
+					if (seen.count(c.second))
+						continue;
+					seen.insert(c.second);
+					prev[c.second] = p.second;
+					if (endsWith(c.second->getName(), suffix))
+					{
+						std::vector<Port *> rev;
+						Port *cur = c.second;
+						while (cur != from.second)
+						{
+							rev.push_back(cur);
+							cur = prev[cur];
+						}
+						for (std::vector<Port *>::reverse_iterator it = rev.rbegin();
+						     it != rev.rend(); ++it)
+							out.push_back(std::make_pair(from.first, *it));
+						return true;
+					}
+					next.push_back(c);
+				}
+			}
+			frontier = next;
+		}
+		return false;
+	};
+
+	auto dirOut = [&](int dx, int dy) -> std::string {
+		if (dx > 0) return "EAST_O";
+		if (dx < 0) return "WEST_O";
+		if (dy > 0) return "SOUTH_O";
+		return "NORTH_O";
+	};
+	auto dirIn = [&](int dx, int dy) -> std::string {
+		if (dx > 0) return "WEST_I";
+		if (dx < 0) return "EAST_I";
+		if (dy > 0) return "NORTH_I";
+		return "SOUTH_I";
+	};
+	auto dirReg = [&](int dx, int dy) -> std::string {
+		if (dx > 0) return "WR_RO"; // entered from the east, parks in the west reg
+		if (dx < 0) return "ER_RO";
+		if (dy > 0) return "NR_RO";
+		return "SR_RO";
+	};
+
+	auto buildPath = [&](const EdgePath *ep, const std::string &optype, LatPort start,
+	                     LatPort end, std::vector<LatPort> &out) -> bool {
+		out.clear();
+		if (ep == NULL || ep->steps.empty())
+			return false;
+		// A single step means the value never leaves the PE and never waits:
+		// the mapper itself records only the consumer operand port for such an
+		// edge (see the one-port blocks in routeInfo.log), so mirror that
+		// instead of looking for a path that does not exist.
+		if (ep->steps.size() == 1)
+		{
+			out.push_back(end);
+			if (end.second->getName() == optype) // `end` already is the operand port
+				return true;
+			std::vector<LatPort> cands = end.second->getMod()->getNextPorts(end, this);
+			for (LatPort c : cands)
+			{
+				if (c.first != end.first)
+					continue;
+				if (c.second->getName() == optype)
+				{
+					out.push_back(c);
+					return true;
+				}
+			}
+			if (getenv("ROUTEPATH_DEBUG"))
+			{
+				std::cout << "BUILDPATH: single-step end=" << end.second->getFullName()
+				          << " optype=" << optype << " cands:";
+				std::vector<LatPort> cc = end.second->getMod()->getNextPorts(end, this);
+				for (LatPort c : cc)
+					std::cout << " " << c.second->getName() << "@" << c.first;
+				std::cout << "\n";
+			}
+			return false;
+		}
+		std::vector<LatPort> seg;
+		LatPort cur = start;
+		out.push_back(cur);
+		if (!intraPE(cur, "DP0_T", seg)) // leave the producer FU
+		{
+			if (getenv("ROUTEPATH_DEBUG")) std::cout << "BUILDPATH: stage=leaveFU " << cur.second->getFullName() << "\n";
+			return false;
+		}
+		out.insert(out.end(), seg.begin(), seg.end());
+		cur = out.back();
+
+		const int iim = cgra->get_t_max();
+		// The plan's first step is the producer's OUTPUT phase, which is one
+		// operator latency after the PE's own phase.  If they disagree, replaying
+		// this chain would place the value at the wrong cycles.
+		if (out.front().first % iim != ep->steps[0].second)
+			return false;
+		// Which register the value parks in: TREG while it is still at a FU
+		// output, otherwise the direction register of the side it entered the
+		// current PE from. Crossing a PE resets it, because "entered from" is
+		// a property of the PE we are in.
+		std::string lastReg;
+		int entryDx = 0, entryDy = 0;
+		for (size_t k = 1; k < ep->steps.size(); ++k)
+		{
+			const std::pair<int, int> &prevPE = ep->steps[k - 1].first;
+			const std::pair<int, int> &thisPE = ep->steps[k].first;
+			int dPhase = (ep->steps[k].second - ep->steps[k - 1].second + iim) % iim;
+
+			if (prevPE != thisPE)
+			{
+				int dx = thisPE.first - prevPE.first;
+				int dy = thisPE.second - prevPE.second;
+				if (!intraPE(cur, dirOut(dx, dy), seg)) // walk to the facing output
+				{
+					if (getenv("ROUTEPATH_DEBUG")) std::cout << "BUILDPATH: stage=toOut " << cur.second->getFullName() << " want " << dirOut(dx, dy) << "\n";
+					return false;
+				}
+				out.insert(out.end(), seg.begin(), seg.end());
+				cur = out.back();
+				// step across the wire into the neighbour
+				LatPort nxt;
+				bool crossed = false;
+				std::vector<LatPort> cands = cur.second->getMod()->getNextPorts(cur, this);
+				for (LatPort c : cands)
+				{
+					if (c.first != cur.first)
+						continue;
+					if (!endsWith(c.second->getName(), dirIn(dx, dy)))
+						continue;
+					nxt = c;
+					crossed = true;
+					break;
+				}
+				if (!crossed)
+				{
+					if (getenv("ROUTEPATH_DEBUG")) std::cout << "BUILDPATH: stage=cross " << cur.second->getFullName() << " want " << dirIn(dx, dy) << "\n";
+					return false;
+				}
+				cur = nxt;
+				out.push_back(cur);
+				lastReg.clear(); // a new PE: the entry side decides the register
+				entryDx = dx;
+				entryDy = dy;
+			}
+			// burn dPhase cycles in a register, if any
+			for (int extra = 0; extra < dPhase; ++extra)
+			{
+				if (endsWith(cur.second->getName(), "DP0_T"))
+					lastReg = "TREG";
+				else if (lastReg.empty())
+					lastReg = dirReg(entryDx, entryDy).substr(0, 2);
+				std::string reg = lastReg + "_RO";
+				if (!intraPE(cur, reg, seg))
+				{
+					if (getenv("ROUTEPATH_DEBUG")) std::cout << "BUILDPATH: stage=toReg " << cur.second->getFullName() << " want " << reg << "\n";
+					return false;
+				}
+				out.insert(out.end(), seg.begin(), seg.end());
+				cur = out.back();
+				// the read-in side is one cycle later
+				LatPort rin;
+				bool got = false;
+				std::vector<LatPort> cands = cur.second->getMod()->getNextPorts(cur, this);
+				for (LatPort c : cands)
+				{
+					if (c.first != cur.first + 1)
+						continue;
+					std::string nm = c.second->getName();
+					if (endsWith(nm, "_RI"))
+					{
+						rin = c;
+						got = true;
+						break;
+					}
+				}
+				if (!got)
+				{
+					if (getenv("ROUTEPATH_DEBUG")) std::cout << "BUILDPATH: stage=regIn " << cur.second->getFullName() << "\n";
+					return false;
+				}
+				cur = rin;
+				out.push_back(cur);
+			}
+		}
+		// arrive at the consumer operand port
+		if (!intraPE(cur, "DP0_" + optype, seg))
+		{
+			if (getenv("ROUTEPATH_DEBUG")) std::cout << "BUILDPATH: stage=toDPin " << cur.second->getFullName() << " want DP0_" << optype << "\n";
+			return false;
+		}
+		out.insert(out.end(), seg.begin(), seg.end());
+		cur = out.back();
+		LatPort fin;
+		bool got = false;
+		std::vector<LatPort> cands = cur.second->getMod()->getNextPorts(cur, this);
+		for (LatPort c : cands)
+		{
+			if (c.first != cur.first)
+				continue;
+			if (c.second->getName() == optype)
+			{
+				fin = c;
+				got = true;
+				break;
+			}
+		}
+		if (!got)
+			return false;
+		out.push_back(fin);
+		return true;
+	};
+
+	// A route is only usable if every port on it is free (or already carries
+	// this same producer, which is a legal broadcast).  Without this check a
+	// conflicting route silently overwrites another value, and the bitstream
+	// still comes out -- with wrong data.
+	// CYCLE_AWARE: a port is only busy if another producer already uses it in
+	// the *same* cycle.  Port::getNode() returns the latest writer regardless
+	// of cycle, so the old version rejected legal modulo-scheduled reuse.
+	auto pathIsFree = [&](const std::vector<LatPort> &p, DFGNode *prod) -> bool {
+		for (LatPort q : p)
+		{
+			const std::vector<std::tuple<DFGNode *, int, int> > &occ = q.second->getMappedNodes();
+			for (size_t oi = 0; oi < occ.size(); ++oi)
+			{
+				DFGNode *on = std::get<0>(occ[oi]);
+				int olat = std::get<2>(occ[oi]);
+				if (on != NULL && on != prod && olat == q.first)
+				{
+					if (getenv("ROUTEPATH_DEBUG"))
+						std::cout << "BUILDPATH: port busy " << q.second->getFullName()
+						          << " at lat " << q.first << " by node " << on->idx << std::endl;
+					return false;
+				}
+			}
+		}
+		return true;
+	};
+
+
+	// BUILDPATH2: replay the ILP (PE, phase) plan but let the search pick the
+	// physical ports.  State = (port, absolute cycle, step).  A transition either
+	// stays on the step (intra-PE, same cycle), advances one cycle in a register
+	// (same PE), or crosses a wire (neighbour PE, same cycle).  Every visited
+	// port must be free or already carry this same producer (a legal broadcast).
+	//
+	// The cycle has to live in the state: a Port remembers the latency of the
+	// last value that used it, so getLat() is meaningless for an unused port.
+	// The plan's absolute cycles are anchored on the CONSUMER (end.first is
+	// derived from the consumer's real phase), then walked backwards; a plan
+	// whose first step does not land on the producer's output phase is rejected.
+	auto planCycles = [&](const EdgePath *ep, int nsteps, LatPort start, LatPort end,
+	                      std::vector<int> &absLat) -> bool {
+		const int iim = cgra->get_t_max();
+		std::vector<int> adv(nsteps, 0);
+		for (int k = 1; k < nsteps; ++k)
+		{
+			int a = (ep->steps[k].second - ep->steps[k - 1].second + iim) % iim;
+			if (a > 1)
+				return false;
+			adv[k] = a;
+		}
+		for (int bump = 0; bump <= 1; ++bump)
+		{
+			int last = end.first + bump * iim;
+			absLat.assign(nsteps, last);
+			for (int k = nsteps - 1; k > 0; --k)
+				absLat[k - 1] = absLat[k] - adv[k];
+			if (getenv("ROUTEPATH_DEBUG"))
+				std::cout << "PLANDBG nsteps=" << nsteps << " start=" << start.first
+				          << " end=" << end.first << " bump=" << bump
+				          << " absLat0=" << absLat[0] << " want_phase=" << ep->steps[0].second
+				          << " last=" << absLat[nsteps - 1] << "\n";
+			if (absLat[0] < start.first)
+				continue;
+			if (absLat[0] % iim != ep->steps[0].second)
+				continue;
+			return true;
+		}
+		return false;
+	};
+
+	auto searchPath = [&](const EdgePath *ep, const std::string &optype,
+	                      LatPort start, LatPort end, DFGNode *prod,
+	                      std::vector<LatPort> &out) -> bool {
+		out.clear();
+		const int nsteps = (int)ep->steps.size();
+		if (nsteps == 0)
+			return false;
+		std::vector<int> absLat;
+		if (!planCycles(ep, nsteps, start, end, absLat))
+		{
+			if (getenv("ROUTEPATH_DEBUG"))
+				std::cout << "SEARCHDBG: no plan cycles for " << prod->idx << "\n";
+			return false;
+		}
+
+		typedef std::pair<LatPort, int> State;
+		std::map<State, State> prev;
+		std::set<State> seen;
+		std::vector<State> frontier;
+		LatPort s0 = std::make_pair(absLat[0], start.second);
+		frontier.push_back(State(s0, 0));
+		seen.insert(State(s0, 0));
+		LatPort goal = std::make_pair(absLat[nsteps - 1], end.second);
+		bool found = false;
+		for (int iter = 0; iter < 64 && !frontier.empty() && !found; ++iter)
+		{
+			std::vector<State> next;
+			for (size_t fi = 0; fi < frontier.size() && !found; ++fi)
+			{
+				State st = frontier[fi];
+				if (st.first.second == goal.second && st.second == nsteps - 1)
+				{
+					found = true;
+					break;
+				}
+				LatPort cur = st.first;
+				int k = st.second;
+				std::vector<LatPort> cands = cur.second->getMod()->getNextPorts(cur, this);
+				for (size_t ci = 0; ci < cands.size(); ++ci)
+				{
+					LatPort nx = cands[ci];
+					DFGNode *occ = nx.second->getNode();
+					if (occ != NULL && occ != prod)
+						continue;
+					bool samePE = (nx.second->findParentPE() == cur.second->findParentPE());
+					int nk = -1;
+					if (samePE && nx.first == cur.first)
+						nk = k;
+					else if (samePE && nx.first == cur.first + 1 &&
+					         k + 1 < nsteps && absLat[k + 1] == absLat[k] + 1)
+						nk = k + 1;
+					else if (!samePE && nx.first == cur.first &&
+					         k + 1 < nsteps && absLat[k + 1] == absLat[k])
+						nk = k + 1;
+					else
+						continue;
+					PE *qpe = nx.second->getPE();
+					if (qpe->getPosition_X() != ep->steps[nk].first.first ||
+					    qpe->getPosition_Y() != ep->steps[nk].first.second)
+						continue;
+					State ns(nx, nk);
+					if (seen.count(ns))
+						continue;
+					seen.insert(ns);
+					prev[ns] = st;
+					next.push_back(ns);
+				}
+			}
+			frontier.swap(next);
+		}
+		if (!found)
+		{
+			if (getenv("ROUTEPATH_DEBUG"))
+				std::cout << "SEARCHDBG: no port chain, visited " << seen.size()
+				          << " state(s)\n";
+			return false;
+		}
+		std::vector<LatPort> rev;
+		State cur(goal, nsteps - 1);
+		while (true)
+		{
+			rev.push_back(cur.first);
+			if (cur.first.second == s0.second && cur.second == 0)
+				break;
+			if (!prev.count(cur))
+				return false;
+			cur = prev[cur];
+		}
+		for (int i = (int)rev.size() - 1; i >= 0; --i)
+			out.push_back(rev[i]);
+		return true;
+	};
+
+	// helper: route one edge for real; returns false and names the edge on failure
+	auto routeEdge = [&](DFGNode *parent, DFGNode *node) -> bool {
+		if (parent->rootDP == NULL || node->rootDP == NULL)
+			return true;
+		if (parent->getOPtype(node) == "PS")
+			return true;
+		Port *startPort = parent->rootDP->getOutputDP()->getOutPort("T");
+		// Target the consumer's INPUT port. Targeting its output port was tried and made
+		// every kernel fail at the first LOAD edge: DP0_P/DP0_T are not connected in
+		// the port graph, so A* cannot reach the output side.
+		Port *destPort = node->rootDP->getInPort(parent->getOPtype(node));
+		if (startPort == NULL || destPort == NULL)
+		{
+			std::cout << "INJECT: edge " << parent->idx << " -> " << node->idx
+					  << " has no port (" << (startPort == NULL ? "src" : "dst") << ")\n";
+			return false;
+		}
+		// A* wants an ABSOLUTE latency, not a phase: the smallest value that is
+		// >= the source port latency and congruent to the pinned phase modulo II.
+		// Equal is allowed -- HyCUBE routes combinationally through crossbars, so a
+		// value can reach a neighbour in the same cycle it is produced.
+		LatPort start = std::make_pair(startPort->getLat(), startPort);
+		// A recurrence edge (childNextIter=1) carries a value from the PREVIOUS
+		// iteration, so it must land one full II later than the consumer's phase.
+		int destLat = node->rootDP->getLat() + parent->childNextIter[node] * ii;
+		while (destLat < start.first)
+			destLat += ii;
+		LatPort end = std::make_pair(destLat, destPort);
+		std::vector<LatPort> path;
+		int cost = 0;
+		// PORTPATH: replay the port chain that mrrg_router.py solved globally.
+		{
+			std::map<std::pair<int, int>, PortPath>::const_iterator ppIt =
+				portPaths.find(std::make_pair(parent->idx, node->idx));
+			if (ppIt != portPaths.end())
+			{
+				const std::vector<PortStep> &st = ppIt->second.steps;
+				std::vector<LatPort> path;
+				bool ok = true;
+				// PORTPATH_V2: consume absolute cycles directly when supplied.
+				// Legacy v1 keeps the old modulo-II reconstruction below.
+				int lat = destLat;
+				std::vector<int> lats(st.size(), 0);
+				bool absoluteCycles = !st.empty() && st[0].cycle >= 0;
+				if (absoluteCycles)
+				{
+					for (size_t k = 0; k < st.size(); k++)
+						if (st[k].cycle < 0) { ok = false; break; }
+					if (ok)
+					{
+						int shift = destLat - st[st.size() - 1].cycle;
+						for (size_t k = 0; k < st.size(); k++)
+						{
+							lats[k] = st[k].cycle + shift;
+							int phase = ((lats[k] % ii) + ii) % ii;
+							if (st[k].t != phase) { ok = false; break; }
+							if (k > 0)
+							{
+								int step = lats[k] - lats[k - 1];
+								if (step < 0 || step > 1) { ok = false; break; }
+							}
+						}
+					}
+				}
+				else
+				{
+					// Work backwards from the consumer so the last port lands exactly on
+					// the cycle the consumer expects; every earlier step is one cycle
+					// earlier if its phase went back, otherwise in the same cycle.
+					for (int k = (int)st.size() - 1; k >= 0; k--)
+					{
+						if (k == (int)st.size() - 1)
+						{
+							if (st[k].t != (lat % ii)) { ok = false; break; }
+							lats[k] = lat;
+						}
+						else
+						{
+							int delta = ((st[k + 1].t - st[k].t) % ii + ii) % ii;
+							if (delta > 1) { ok = false; break; }
+							lats[k] = lats[k + 1] - delta;
+						}
+					}
+				}
+				if (ok)
+				{
+					// The producer's value is not available before start.first; a route
+					// can always be shifted forward by whole iterations.
+					while (lats[0] < start.first)
+					{
+						for (size_t k = 0; k < lats.size(); k++) lats[k] += ii;
+					}
+					for (size_t k = 0; k < st.size(); k++)
+					{
+						PE *pe = NULL;
+						for (PE *cand : cgra->getSpatialPEList(lats[k] % ii))
+						{
+							if (cand->getPosition_X() == st[k].x && cand->getPosition_Y() == st[k].y)
+							{
+								pe = cand;
+								break;
+							}
+						}
+						if (pe == NULL) { ok = false; break; }
+						Port *port = resolvePort(pe, st[k].port);
+						if (port == NULL)
+						{
+							std::cout << "PORTPATH: cannot resolve port " << st[k].port
+							          << " at (" << st[k].x << "," << st[k].y << ")\n";
+							ok = false;
+							break;
+						}
+						path.push_back(std::make_pair(lats[k], port));
+					}
+				}
+				if (ok && !pathIsFree(path, parent))
+				{
+					std::cout << "PORTPATH: edge " << parent->idx << " -> " << node->idx
+					          << " collides with an existing route:";
+					for (size_t qi = 0; qi < path.size(); qi++)
+					{
+						const std::vector<std::tuple<DFGNode *, int, int> > &occ0 =
+							path[qi].second->getMappedNodes();
+						for (size_t oi = 0; oi < occ0.size(); oi++)
+						{
+							DFGNode *on0 = std::get<0>(occ0[oi]);
+							int olat0 = std::get<2>(occ0[oi]);
+							if (on0 != NULL && on0 != parent && olat0 == path[qi].first)
+								std::cout << " " << path[qi].second->getFullName()
+								          << "@" << path[qi].first << " by " << on0->idx;
+						}
+					}
+					std::cout << "\n";
+					ok = false;
+				}
+				if (!ok)
+				{
+					std::cout << "PORTPATH: could not replay edge " << parent->idx
+					          << " -> " << node->idx << "\n";
+					return false;
+				}
+				// INJECTDBG: what the emitter really does with this chain.
+				if (getenv("INJECTDBG") != NULL)
+				{
+					int regs = 0;
+					for (size_t qi = 0; qi < path.size(); qi++)
+					{
+						std::string nm = path[qi].second->getFullName();
+						if (nm.size() > 3 && nm.compare(nm.size() - 3, 3, "_RO") == 0)
+							regs++;
+					}
+					int t0 = path.empty() ? 0 : path[0].first;
+					int tN = path.empty() ? 0 : path[path.size() - 1].first;
+					std::cout << "### EDGEDBG " << parent->idx << " " << node->idx
+					          << " " << path.size() << " " << t0 << " " << tN
+					          << " " << regs << "\n";
+					for (size_t qi = 0; qi < path.size(); qi++)
+						std::cout << "### EDGESTEP " << parent->idx << " "
+						          << node->idx << " " << path[qi].first << " "
+						          << path[qi].second->getFullName() << "\n";
+				}
+				assignPath(parent, node, path);
+				++edgesRouted;
+				return true;
+			}
+		}
+		// BUILDPATH: deterministic replay when the ILP supplied this edge
+		{
+			std::map<std::pair<int, int>, EdgePath>::const_iterator bpIt =
+				edgePaths.find(std::make_pair(parent->idx, node->idx));
+			if (bpIt != edgePaths.end())
+			{
+				if (getenv("ROUTEPATH_DEBUG")) std::cout << "OPTYPEDBG edge " << parent->idx << " -> " << node->idx << " optype=" << parent->getOPtype(node) << " steps=" << bpIt->second.steps.size() << "\n"; // OPTYPEDBG
+bool okPath = buildPath(&bpIt->second, parent->getOPtype(node), start, end, path) &&
+				    pathIsFree(path, parent);
+				    if (!okPath)
+				    {
+				    	// BUILDPATH2: the exact port chain collided; replay the same timing
+				    	// plan but search for free ports instead.
+				    	path.clear();
+				    	okPath = searchPath(&bpIt->second, parent->getOPtype(node), start, end,
+				    	                    parent, path) &&
+				    	         pathIsFree(path, parent);
+				    	if (getenv("ROUTEPATH_DEBUG"))
+				    		std::cout << "BUILDPATH2: edge " << parent->idx << " -> " << node->idx
+				    		          << (okPath ? " rescued by corridor search" : " corridor search failed") << "\n";
+				    }
+				    if (!okPath)
+				    {
+					std::cout << "INJECT: could not build the supplied path for edge "
+					          << parent->idx << " -> " << node->idx << "\n";
+					return false;
+				}
+				assignPath(parent, node, path);
+				++edgesRouted;
+				return true;
+			}
+		}
+		injectRouting = true; // INJECT_BUSY:
+		bool injAstarOk = LeastCostPathAstar(start, end, node->rootDP, path, cost, parent, mutexPaths, node);
+		injectRouting = false;
+		if (!injAstarOk)
+		{
+			std::cout << "INJECT: routing failed for edge " << parent->idx << " -> " << node->idx
+					  << " (" << parent->rootDP->getPE()->getName() << " t=" << parent->rootDP->getLat()
+					  << " -> " << node->rootDP->getPE()->getName() << " t=" << node->rootDP->getLat() << ")\n";
+			return false;
+		}
+		// INJECTDBG2: the chain A* chose for an edge that came without a path
+		if (getenv("INJECTDBG") != NULL)
+		{
+			int regs = 0;
+			for (size_t qi = 0; qi < path.size(); qi++)
+			{
+				std::string nm = path[qi].second->getFullName();
+				if (nm.size() > 3 && nm.compare(nm.size() - 3, 3, "_RO") == 0)
+					regs++;
+			}
+			std::cout << "### EDGEDBG " << parent->idx << " " << node->idx
+			          << " " << path.size() << " " << (path.empty() ? 0 : path[0].first)
+			          << " " << (path.empty() ? 0 : path[path.size() - 1].first)
+			          << " " << regs << " astar\n";
+			for (size_t qi = 0; qi < path.size(); qi++)
+				std::cout << "### EDGESTEP " << parent->idx << " " << node->idx << " "
+				          << path[qi].first << " " << path[qi].second->getFullName() << "\n";
+		}
+		assignPath(parent, node, path);
+		++edgesRouted;
+		return true;
+	};
+
+	// pass 1: place every node on the datapath named by its pin
+	for (DFGNode &nodeRef : dfg->nodeList)
+	{
+		DFGNode *node = &nodeRef;
+		std::map<int, PinEntry>::const_iterator it = pins.find(node->idx);
+		if (it == pins.end())
+		{
+			std::cout << "INJECT: node " << node->idx << " (" << node->op << ") has no pin\n";
+			return false;
+		}
+		const PinEntry p = it->second;
+		if (p.t < 0)
+		{
+			std::cout << "INJECT: node " << node->idx << " (" << node->op
+					  << ") needs a concrete phase, got t=-1\n";
+			return false;
+		}
+		// the JSON arch path fills subModArr, not PEArr: getPE() asserts on PEArr
+		PE *pe = NULL;
+		for (PE *cand : cgra->getSpatialPEList(p.t))
+		{
+			if (cand->getPosition_X() == p.x && cand->getPosition_Y() == p.y)
+			{
+				pe = cand;
+				break;
+			}
+		}
+		if (pe == NULL)
+		{
+			std::cout << "INJECT: node " << node->idx << " (" << node->op << ") pin ("
+					  << p.x << "," << p.y << "," << p.t << ") names no PE\n";
+			return false;
+		}
+		DataPath *dp = firstDP(pe);
+		if (dp == NULL)
+		{
+			std::cout << "INJECT: node " << node->idx << " (" << node->op << ") pin ("
+					  << p.x << "," << p.y << "," << p.t << ") has no datapath\n";
+			return false;
+		}
+		if (dp->getMappedNode() != NULL)
+		{
+			std::cout << "INJECT: node " << node->idx << " (" << node->op << ") pin ("
+					  << p.x << "," << p.y << "," << p.t << ") already taken by node "
+					  << dp->getMappedNode()->idx << "\n";
+			return false;
+		}
+		// PIN_LAT: the solver's absolute time if it gave one, else the phase
+		int pinLat = p.t;
+		if (p.lat >= 0)
+		{
+			if (p.lat % ii != p.t)
+			{
+				std::cout << "INJECT: node " << node->idx << " latency " << p.lat
+						  << " does not match phase " << p.t << " at II = " << ii << "\n";
+				return false;
+			}
+			pinLat = p.lat;
+		}
+		dp->assignNode(node, pinLat, dfg);
+		node->rootDP = dp;
+		injLat << node->idx << "," << p.x << "," << p.y << "," << p.t << "\n";
+		injLog << "current node = " << node->idx << ",op = " << node->op
+			   << ",II = " << ii << ",Iter = 0\n";
+	}
+
+	// pass 2: route every DFG edge exactly once, in dataflow order.
+	// Order matters: a port that is already taken by an earlier edge is only
+	// visible through getCongCost(), so routing in XML order lets later edges
+	// silently steal a port from an earlier one and corrupt its operand.
+	std::vector<std::pair<int, std::pair<DFGNode *, DFGNode *> > > edges;
+	std::set<std::pair<int, int> > seen;
+	for (DFGNode &nodeRef : dfg->nodeList)
+	{
+		DFGNode *node = &nodeRef;
+		for (DFGNode *parent : node->parents)
+		{
+			if (!seen.insert(std::make_pair(parent->idx, node->idx)).second)
+				continue;
+			int key = (parent->rootDP != NULL) ? parent->rootDP->getLat() : 0;
+			edges.push_back(std::make_pair(key, std::make_pair(parent, node)));
+		}
+	}
+	// NOTE: sorting by producer latency was tried and made every kernel fail at
+	// its first LOAD edge, so the XML order is kept. See docs/09 for the numbers.
+	for (std::pair<int, std::pair<DFGNode *, DFGNode *> > &e : edges)
+	{
+		if (!routeEdge(e.second.first, e.second.second))
+		{
+			injLog << "Map Failed!.\n";
+			return false;
+		}
+	}
+
+	std::cout << "INJECT: placed " << dfg->nodeList.size() << " node(s), routed "
+			  << edgesRouted << " edge(s), II = " << ii << "\n";
+	injLog << "INJECT: placed " << dfg->nodeList.size() << " node(s), routed "
+		   << edgesRouted << " edge(s)\n";
+	return true;
+}
+// ===== end INJECT =======================================================
 
 void CGRAXMLCompile::PathFinderMapper::assignPath(DFGNode *src, DFGNode *dest,
 												  std::vector<LatPort> path)
@@ -3893,6 +4843,7 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
 					else{
 						insF.negated_predicate = "0";
 					}
+					if (getenv("EMITDBG")) { std::cout << "EMITDBG node=" << (currentMappedOP ? currentMappedOP->idx : -1) << " pe=(" << X << "," << Y << ") t=" << t << " i1=" << ((i1_ip && i1_ip->getNode()) ? i1_ip->getNode()->idx : -1) << " i2=" << ((i2_ip && i2_ip->getNode()) ? i2_ip->getNode()->idx : -1) << " p=" << ((p_ip && p_ip->getNode()) ? p_ip->getNode()->idx : -1) << " alu_i1=" << insF.alu_i1 << " alu_i2=" << insF.alu_i2 << " alu_p=" << insF.alu_p << " opcode=" << insF.opcode << " i1i2=" << ((currentMappedOP && currentMappedOP->type_i1i2) ? 1 : 0) << std::endl; } // EMITDBG
 					InsFArr[getIndexOfBin(t+1, Y, X)] = insF;
  					// InsFArr[t+1][Y][X] = insF;
 

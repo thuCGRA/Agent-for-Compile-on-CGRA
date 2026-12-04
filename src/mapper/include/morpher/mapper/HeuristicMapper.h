@@ -12,6 +12,10 @@
 #include <morpher/arch/CGRA.h>
 #include <morpher/arch/DataPath.h>
 #include <queue>
+#include <map>
+#include <set>
+#include <vector>
+#include <string>
 #include <assert.h>
 #include <iostream>
 #include <fstream>
@@ -254,6 +258,62 @@ public:
 	bool dataPathCheck(DataPath *dp, DFGNode *node);
 
 	bool sanityCheck();
+
+	// ---- PINHOOK: external placement pins -------------------------------
+	struct PinEntry
+	{
+		int x;
+		int y;
+		int t; // < 0 => spatial only, phase decided by the mapper
+		int lat = -1; // PIN_LAT: absolute latency (lat % II == t); < 0 => use t
+	};
+	std::map<int, PinEntry> pins;
+
+	// ---- ROUTEGUIDE: externally supplied routing corridors ----------
+	struct RouteGuide
+	{
+		std::set<std::pair<int, int> > pes; // PEs the value may traverse
+		int maxHops;
+	};
+	std::map<std::pair<int, int>, RouteGuide> guides; // (producer, consumer) -> corridor
+	int routesTotal = 0;
+	bool loadRoutes(const std::string &path);
+
+	// ROUTEPATH: the exact (PE, phase) sequence the ILP router chose for one
+	// DFG edge. A* still picks the ports inside a PE -- that part depends on
+	// crossbar occupancy -- but it may not choose its own PE sequence.
+	// PORTPATH: one solved route per DFG edge, as (x, y, t, port) steps.
+	struct PortStep
+	{
+		int x, y, t;
+		// PORTPATH_V2: cycle is absolute within the edge; -1 = legacy v1.
+		int cycle = -1;
+		std::string port;
+	};
+	struct PortPath
+	{
+		std::vector<PortStep> steps;
+	};
+	std::map<std::pair<int, int>, PortPath> portPaths;
+	int portPathsTotal = 0;
+	bool loadPortPaths(const std::string &path);
+	Port *resolvePort(PE *pe, const std::string &name);
+
+	struct EdgePath
+	{
+		std::vector<std::pair<std::pair<int, int>, int> > steps; // ((x,y), phase)
+	};
+	std::map<std::pair<int, int>, EdgePath> edgePaths; // (producer, consumer)
+	int edgePathsTotal = 0;
+	bool loadRoutePaths(const std::string &path);
+	int pinsMode = 0; // 0 off, 1 strict, 2 spatial, 3 prefer, 4 repair
+	int injectBusy = 0; // INJECT_BUSY: 0 off, 1 same cycle, 2 same phase
+	bool injectRouting = false; // INJECT_BUSY: true only while MapInjected routes
+	int pinsTotal = 0;
+	int pinsApplied = 0;
+	int pinsRejected = 0;
+	bool loadPins(const std::string &path);
+	bool applyPins(DFGNode *node, std::priority_queue<dest_with_cost> &estimatedRoutes);
 
 	bool enableBackTracking = true;
 	bool enableMutexPaths = false;

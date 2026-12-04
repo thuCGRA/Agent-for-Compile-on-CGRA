@@ -1,0 +1,89 @@
+kernel,nodes,edges,ii,traces_run,method,verdict,matches,mismatches,no_result,stage,map_seconds,error
+trmm,11,12,4,992,joint (PathFinder),PASS,4960,0,0,done,,
+trmm,11,12,4,992,split: phase,PASS,4960,0,0,done,0.1,
+trmm,11,12,4,992,split: abs,PASS,4960,0,0,done,0.1,
+trmm,11,12,4,992,split: abs+busy1,PASS,4960,0,0,done,0.1,
+sum,18,22,4,1,joint (PathFinder),PASS,87,0,0,done,,
+sum,18,22,4,1,split: phase,PASS,87,0,0,done,0.1,
+sum,18,22,4,1,split: abs,PASS,87,0,0,done,0.1,
+sum,18,22,4,1,split: abs+busy1,PASS,87,0,0,done,0.1,
+array_add,20,23,4,1,joint (PathFinder),PASS,243,0,0,done,,
+array_add,20,23,4,1,split: phase,FAIL,223,20,0,done,0.1,
+array_add,20,23,4,1,split: abs,PASS,243,0,0,done,0.1,
+array_add,20,23,4,1,split: abs+busy1,PASS,243,0,0,done,0.1,
+fir,21,24,4,32,joint (PathFinder),PASS,12512,0,0,done,,
+fir,21,24,4,,split: phase,FAIL,,,,inject,0.1,infeasible at II = 4
+fir,21,24,4,,split: abs,FAIL,,,,map,0.4,no Map Success (rc=-6)
+fir,21,24,4,,split: abs+busy1,FAIL,,,,inject,0.1,infeasible at II = 4
+conv2,22,25,4,1,joint (PathFinder),PASS,163,0,0,done,,
+conv2,22,25,4,1,split: phase,FAIL,153,10,0,done,0.1,
+conv2,22,25,4,1,split: abs,PASS,163,0,0,done,0.1,
+conv2,22,25,4,1,split: abs+busy1,PASS,163,0,0,done,0.1,
+mac,22,27,4,1,joint (PathFinder),PASS,167,0,0,done,,
+mac,22,27,4,1,split: phase,FAIL,165,2,0,done,0.1,
+mac,22,27,4,1,split: abs,FAIL,165,2,0,done,0.1,
+mac,22,27,4,,split: abs+busy1,FAIL,,,,inject,0.1,infeasible at II = 4
+hpcg,24,29,4,4,joint (PathFinder),PASS,364,0,0,done,,
+hpcg,24,29,4,,split: phase,FAIL,,,,map,0.3,no Map Success (rc=-6)
+hpcg,24,29,4,,split: abs,FAIL,,,,map,0.3,no Map Success (rc=-6)
+hpcg,24,29,4,,split: abs+busy1,FAIL,,,,inject,0.1,infeasible at II = 4
+array_cond,25,32,4,1,joint (PathFinder),PASS,243,0,0,done,,
+array_cond,25,32,4,,split: phase,FAIL,,,,map,0.3,no Map Success (rc=-6)
+array_cond,25,32,4,,split: abs,FAIL,,,,map,0.4,no Map Success (rc=-6)
+array_cond,25,32,4,,split: abs+busy1,FAIL,,,,inject,0.1,infeasible at II = 4
+gemm_w1,26,29,5,64,joint (PathFinder),PASS,50112,0,0,done,,
+gemm_w1,26,29,5,64,split: phase,PASS,50112,0,0,done,0.1,
+gemm_w1,26,29,5,64,split: abs,PASS,50112,0,0,done,0.1,
+gemm_w1,26,29,5,64,split: abs+busy1,PASS,50112,0,0,done,0.1,
+microspeech_1,26,29,6,40,joint (PathFinder),PASS,694360,0,0,done,,
+microspeech_1,26,29,6,,split: phase,FAIL,,,,inject,0.1,infeasible at II = 6
+microspeech_1,26,29,6,2688,split: abs,PASS,46660992,0,0,done,0.1,
+microspeech_1,26,29,6,2688,split: abs+busy1,PASS,46660992,0,0,done,0.1,
+conv3,28,32,4,1,joint (PathFinder),PASS,163,0,0,done,,
+conv3,28,32,4,1,split: phase,FAIL,152,11,0,done,0.1,
+conv3,28,32,4,1,split: abs,PASS,163,0,0,done,0.1,
+conv3,28,32,4,1,split: abs+busy1,PASS,163,0,0,done,0.1,
+mults2,34,43,4,1,joint (PathFinder),PASS,167,0,0,done,,
+mults2,34,43,4,,split: phase,FAIL,,,,map,0.3,no Map Success (rc=-6)
+mults2,34,43,4,,split: abs,FAIL,,,,map,0.4,no Map Success (rc=-6)
+mults2,34,43,4,1,split: abs+busy1,FAIL,164,3,0,done,0.1,
+mults1,36,43,6,1,joint (PathFinder),PASS,87,0,0,done,,
+mults1,36,43,6,1,split: phase,FAIL,85,2,0,done,0.1,
+mults1,36,43,6,1,split: abs,PASS,87,0,0,done,0.1,
+mults1,36,43,6,1,split: abs+busy1,PASS,87,0,0,done,0.1,
+mac2,37,48,5,1,joint (PathFinder),PASS,331,0,0,done,,
+mac2,37,48,5,,split: phase,FAIL,,,,inject,0.1,infeasible at II = 5
+mac2,37,48,5,,split: abs,FAIL,,,,map,0.4,no Map Success (rc=-6)
+mac2,37,48,5,1,split: abs+busy1,PASS,331,0,0,done,0.1,
+conv2d_2x2,39,46,4,6,joint (PathFinder),PASS,3138,0,0,done,,
+conv2d_2x2,39,46,4,,split: phase,FAIL,,,,inject,0.1,infeasible at II = 4
+conv2d_2x2,39,46,4,,split: abs,FAIL,,,,map,0.3,no Map Success (rc=-6)
+conv2d_2x2,39,46,4,,split: abs+busy1,FAIL,,,,map,0.3,no Map Success (rc=-6)
+gemm,49,68,9,1,joint (PathFinder),PASS,723,0,0,done,,
+gemm,49,68,9,,split: phase,FAIL,,,,inject,0.2,infeasible at II = 9
+gemm,49,68,9,,split: abs,FAIL,,,,inject,0.1,infeasible at II = 9
+gemm,49,68,9,1,split: abs+busy1,PASS,723,0,0,done,0.1,
+microspeech_4,50,69,8,40,joint (PathFinder),PASS,693880,0,0,done,,
+microspeech_4,50,69,8,,split: phase,FAIL,,,,map,0.4,no Map Success (rc=-6)
+microspeech_4,50,69,8,,split: abs,FAIL,,,,map,0.3,no Map Success (rc=-6)
+microspeech_4,50,69,8,251,split: abs+busy1,PASS,4354097,0,0,done,0.1,
+gemm_w2,58,69,7,64,joint (PathFinder),PASS,50112,0,0,done,,
+gemm_w2,58,69,7,64,split: phase,PASS,50112,0,0,done,0.1,
+gemm_w2,58,69,7,64,split: abs,PASS,50112,0,0,done,0.1,
+gemm_w2,58,69,7,64,split: abs+busy1,PASS,50112,0,0,done,0.1,
+microspeech_2,62,74,9,40,joint (PathFinder),PASS,694360,0,0,done,,
+microspeech_2,62,74,9,,split: phase,FAIL,,,,map,0.3,no Map Success (rc=-6)
+microspeech_2,62,74,9,,split: abs,FAIL,,,,map,0.3,no Map Success (rc=-6)
+microspeech_2,62,74,9,,split: abs+busy1,FAIL,,,,inject,0.1,infeasible at II = 9
+conv2d_3x3,70,86,6,6,joint (PathFinder),PASS,3162,0,0,done,,
+conv2d_3x3,70,86,6,,split: phase,FAIL,,,,inject,0.1,infeasible at II = 6
+conv2d_3x3,70,86,6,,split: abs,FAIL,,,,map,0.5,no Map Success (rc=-6)
+conv2d_3x3,70,86,6,,split: abs+busy1,FAIL,,,,inject,0.1,infeasible at II = 6
+gemm_w3,79,104,9,1,joint (PathFinder),PASS,771,0,0,done,,
+gemm_w3,79,104,9,,split: phase,FAIL,,,,inject,0.2,infeasible at II = 9
+gemm_w3,79,104,9,1,split: abs,PASS,771,0,0,done,0.2,
+gemm_w3,79,104,9,1,split: abs+busy1,PASS,771,0,0,done,0.2,
+microspeech_3,80,105,8,40,joint (PathFinder),PASS,693880,0,0,done,,
+microspeech_3,80,105,8,,split: phase,FAIL,,,,inject,0.1,infeasible at II = 8
+microspeech_3,80,105,8,,split: abs,FAIL,,,,map,0.4,no Map Success (rc=-6)
+microspeech_3,80,105,8,,split: abs+busy1,FAIL,,,,inject,0.2,infeasible at II = 8

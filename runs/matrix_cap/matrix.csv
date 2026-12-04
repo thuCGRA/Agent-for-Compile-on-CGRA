@@ -1,0 +1,15 @@
+kernel,placing,routing,freedom,ii,matches,mismatches,stage,wall,error
+mac,mapper,own,L2,4,167,0,done,0.2,
+mac,astar,delegate,L1,4,165,2,done,3.2,2 wrong value(s)
+mac,astar,mrrg,L1,4,,,route,31.3,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=27 wall=25.01s   wrote /tmp/pipe_route_dbgpdgqk/routes.json
+mac,sa,delegate,L1,5,165,2,done,6.7,2 wrong value(s)
+mac,sa,mrrg,L1,5,,,route,35.4,RouteError: mrrg_router UNKNOWN: MRRG router: UNKNOWN edges=27 wall=25.02s   wrote /tmp/pipe_route_18taqv6e/routes.json
+mac,ilp,delegate,L1,4,165,2,done,25.8,2 wrong value(s)
+mac,ilp,mrrg,L1,4,,,route,29.5,RouteError: mrrg_router INFEASIBLE: MRRG router: INFEASIBLE edges=27 wall=1.79s   wrote /tmp/pipe_route_edllmx3f/routes.
+fir,mapper,own,L2,4,391,0,done,0.2,
+fir,astar,delegate,L1,,,,inject,3.3,infeasible at II = 4 (no retry)
+fir,astar,mrrg,L1,4,,,route,30.9,RouteError: edge 10 -> 11 uses 5 register step(s) > II-1 = 3 (try --allow-long)
+fir,sa,delegate,L1,,,,inject,1.0,infeasible at II = 4 (no retry)
+fir,sa,mrrg,L1,4,,,route,28.7,RouteError: edge 0 -> 17 uses 4 register step(s) > II-1 = 3 (try --allow-long)
+fir,ilp,delegate,L1,4,391,0,done,25.7,
+fir,ilp,mrrg,L2,4,391,0,done,44.4,

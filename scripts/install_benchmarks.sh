@@ -49,6 +49,23 @@ while IFS=$'\t' read -r k fn src; do
   n=$((n+1))
 done < "$BENCH_MANIFEST"
 
+# 有的上游 C 程序自己有 bug（越界读写），修法留成 patch 打在这里，
+# 这样 kernels/ 始终是"上游源码 + 已知修复"，可以随时重建。
+KERNEL_PATCHES="$ROOT/toolchain/patches/kernels"
+if [ -d "$KERNEL_PATCHES" ]; then
+  for p in "$KERNEL_PATCHES"/*.patch; do
+    [ -f "$p" ] || continue
+    k="$(basename "$p" .patch)"; k="${k%%-*}"
+    if [ -d "$ROOT/kernels/$k" ]; then
+      if patch -p1 -d "$ROOT/kernels" --forward --batch < "$p" > /dev/null 2>&1; then
+        echo "  打补丁 $(basename "$p") -> kernels/$k"
+      else
+        echo "  补丁 $(basename "$p") 已打过或失败（忽略）"
+      fi
+    fi
+  done
+fi
+
 # microspeech_test_data 只放一份在 kernels/ 下（源码里是 "../microspeech_test_data/"）
 DATA="$UPSTREAM/woset_benchmarks/microspeech_test_data"
 if [ -d "$DATA" ]; then
