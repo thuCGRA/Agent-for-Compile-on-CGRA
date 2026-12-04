@@ -198,7 +198,7 @@ runs/casefix/bin_split/cgra_xml_mapper -d dfg.xml -j arch.json -x 4 -y 4 -i <II>
 
 ## 布局 × 布线的六种组合（22 个用例）
 
-布局 {PathFinder, SA, CP-SAT} × 布线 {PathFinder（`--pins_mode 7`）, MRRG}，交接只含 `节点 x y 相位`，II 由布局决定。脚本 `tools/pipe/grid22.py`，结果 `runs/grid22/table.csv`（长表）与 `runs/grid22/table_wide.csv`（每用例一行），说明见 [docs/17-grid.md](docs/17-grid.md)。
+布局 {PathFinder, SA, CP-SAT} × 布线 {PathFinder（`--pins_mode 7`）, MRRG}，交接只含 `节点 x y 相位`，II 由布局决定。脚本 `tools/pipe/grid22.py`，结果 `runs/grid22/table.csv`（长表）与 `runs/grid22/table_wide.csv`（每用例一行），完整实验说明与表格见 [exp/2026-12-03-place-route-grid/README.md](exp/2026-12-03-place-route-grid/README.md)。
 
 | 组合 | 通过 | 失败的去向 |
 |---|---|---|
