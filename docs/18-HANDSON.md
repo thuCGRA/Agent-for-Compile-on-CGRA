@@ -92,6 +92,9 @@
     bash evo/report.sh --exp famou_data_evo2/<exp>  # 指定
     # 产物 out/report/report.html，单个自包含 HTML，浏览器直接开
 
+报告里的**叙事文字是 LLM 写的**（曲线、散点、各岛轨迹是从 checkpoint 直接算的），
+所以它和进化本身一样需要可用额度；额度不足会明确报 403 并退出，不会产出半成品。
+
 ## 3. 怎么设初始解
 
 初始解就是 `-p` 指的那个文件，**只有 `EVOLVE-BLOCK-START` 和 `EVOLVE-BLOCK-END`

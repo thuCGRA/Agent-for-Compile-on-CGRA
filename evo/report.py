@@ -119,8 +119,19 @@ def main(argv=None):
     print("")
     print("generating (the narrative is LLM-written, so this takes a minute)...")
 
-    asyncio.get_event_loop().run_until_complete(
-        famou_report.build_report(exp, cfg, out))
+    # The narrative is written by an LLM, so this needs a working endpoint and a
+    # balance.  It is not worth faking: the dashboard's whole point is the prose,
+    # and the curves are already in the experiment's own checkpoints.
+    try:
+        asyncio.get_event_loop().run_until_complete(
+            famou_report.build_report(exp, cfg, out))
+    except Exception as exc:                                       # noqa: BLE001
+        print("")
+        print("  report generation failed: %s: %s" % (type(exc).__name__, exc))
+        print("  the narrative needs a live LLM endpoint; without it there is no")
+        print("  dashboard.  Check the balance and the key in")
+        print("  ~/.config/cgra_agent/credentials.env, then re-run.")
+        return 1
 
     html = os.path.join(out, "report.html")
     data = os.path.join(out, "data.json")
