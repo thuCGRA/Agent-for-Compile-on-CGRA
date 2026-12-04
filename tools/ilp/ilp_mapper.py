@@ -640,7 +640,13 @@ def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
         pass  # pure feasibility
 
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = time_limit
+    # Only one stop condition may be in effect.  With both a wall limit and a
+    # deterministic budget, whichever fires first wins, and under load the wall
+    # one does -- two identical runs then return different placements, which
+    # makes the evolutionary search compare noise.  Any wall limit must come
+    # from outside (harness kills the child); here det_time decides alone.
+    if not (det_time and det_time > 0):
+        solver.parameters.max_time_in_seconds = time_limit
     # DETTIME: a reproducible stop condition.  or-tools needs BOTH the
     # interleaving flag and a fixed worker count for this to hold.
     if det_time and det_time > 0:
