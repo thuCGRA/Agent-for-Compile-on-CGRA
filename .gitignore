@@ -23,3 +23,11 @@ famou_data/*/report.html
 
 # ILP / 实验环境
 .venv/
+
+# evo2
+evo2/config.yaml
+evo2/work/
+evo2/calibration.json
+evo2/data/
+famou_data_evo2/
+runs/casefix/

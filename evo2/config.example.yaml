@@ -1,0 +1,94 @@
+# evo2: evolve the CP-SAT *policy* for CGRA placement.
+# The score comes from the real backend: candidate placement -> PathFinder
+# (--pins_mode 7) -> hycube simulator.  No static model stands in for routing.
+experiment:
+  name: cgra_policy_fit14
+  task_description: |
+    You are evolving the placement POLICY of a CGRA compiler, not a placement.
+
+    What runs. Each kernel is an 11-80 node dataflow graph. A placement decision
+    is taken by a CP-SAT model over four layers: a per-node, per-PE flag; a phase
+    table; per-edge start/end registers; and per-edge routing hops. The model is
+    fixed and you do not edit it. The model settles early-phase and routing
+    choices itself; the phase layer is what makes the answer expensive.
+
+    What you control. Every candidate is a file whose EVOLVE-BLOCK contains a
+    function
+
+        place(prob) -> {"ii": int, "pins": {node: (x, y, t)}, "note": str}
+
+    `prob` gives you: kernel name, path to dfg.xml and arch.json, dims [x, y],
+    bound (the structural lower bound max(ResMinII, RecMinII, UserGivenII)),
+    incumbent_ii (what PathFinder itself achieves), det_budget (deterministic
+    CP-SAT budget for this kernel, 90 units), wall_budget (seconds), nodes (the
+    node ids), ops (id -> operator), python and ilp_mapper (the interpreter and
+    model you may call). Use _run_ilp(prob, ii, det, wall, relax=...) to get a
+    placement; it returns (pins, note). Returning pins={} means "no placement".
+
+    What you are judged on. The placement is handed to PathFinder with pins_mode
+    7, which routes every edge and refuses the answer if it cannot. If that
+    succeeds at exactly the II you asked for, the bitstream is simulated and the
+    answer only counts when every trace matches. Scoring per kernel:
+      - no placement, or routed and functionally wrong        -> 0.0 / 0.15
+      - correct at II == bound                                -> 1.0
+      - correct at bound < II <= incumbent_ii                 -> 0.4 .. 1.0
+      - correct but slower than the incumbent                 -> below 0.4
+    combined_score is the mean over 14 kernels; validity is the fraction correct.
+
+    Where the room is. Eleven of the fourteen kernels are already at their bound,
+    so the honest gains are on three: gemm_w1 (bound 4, incumbent 5),
+    microspeech_1 (4 vs 6) and mac2 (4 vs 5). Getting all fourteen placed at all
+    is the floor, not the goal. Two facts worth exploiting: the bound is often
+    *unproven* rather than impossible when the budget runs out -- a second
+    attempt with the relaxation ladder sometimes succeeds where the plain model
+    timed out -- and a node's operator decides which PE class it may sit on
+    (memory operators live only on the x==0 column).
+
+    Rules. place() must be deterministic: no randomness, no dependence on the
+    clock, no network, no writing outside prob["workdir"]. Use at most
+    prob["det_budget"] units of CP-SAT time in total; each call also carries its
+    own wall limit. Do not try to emit a bitstream, decide routability, or
+    simulate -- that is the evaluator's job and its verdict is final.
+  language: python
+  strategy: greedy
+  max_iterations: 6
+  max_workers: 1
+  checkpoint_interval: 2
+  seed: 42
+
+  island:
+    num_islands: 2
+    island_size: 40
+    migration_interval: 6
+    migration_size: 2
+    migration_topology: ring
+    reset_interval: 40
+    reset_size: 2
+
+  debug:
+    enabled: true
+    max_iterations: 6
+
+infrastructure:
+  llm:
+    provider: openai
+    api_base: https://your-endpoint.example.com/v1
+    model: your-model-name
+    api_key: sk-replace-me
+    temperature: 0.8
+    max_tokens: 32768
+    timeout: 3600
+    stream: true
+
+  storage:
+    type: local
+    base_path: ./famou_data_evo2
+
+  logger:
+    type: local
+    level: INFO
+    file_enabled: true
+
+  env:
+    type: local
+    timeout: 2400

@@ -48,6 +48,7 @@ apply "$WORK/mapper" "$PATCHES/mapper-upstream.patch"
 apply "$WORK/simulator" "$PATCHES/simulator-upstream.patch" 2
 python3 "$ROOT/tools/casefix/finish_mapper_port.py" "$WORK/mapper" \
         "$PATCHES/mapper-upstream-SimulatedAnnealingMapper.cpp"
+python3 "$ROOT/tools/casefix/fix_mapper_rejects.py" "$WORK/mapper"
 
 banner "3/4 case 规则"
 python3 "$ROOT/tools/casefix/patch_time_steps.py" "$WORK/mapper"

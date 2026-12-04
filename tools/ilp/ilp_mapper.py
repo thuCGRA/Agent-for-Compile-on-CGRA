@@ -236,7 +236,7 @@ def rec_min_ii(nodes, arch):
 
 def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
                     route_cycles_max=1, timing="bypass", forbidden=None,
-                    select_coloc="exactly"):
+                    select_coloc="exactly", det_time=0.0):
     """Solve placement + scheduling for one II.
 
     An edge u->v costs `L + d` cycles, where `L` is the operator latency and `d`
@@ -641,6 +641,11 @@ def build_and_solve(nodes, arch, ii, max_hops, time_limit, objective,
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = time_limit
+    # DETTIME: a reproducible stop condition.  or-tools needs BOTH the
+    # interleaving flag and a fixed worker count for this to hold.
+    if det_time and det_time > 0:
+        solver.parameters.max_deterministic_time = float(det_time)
+        solver.parameters.interleave_search = os.environ.get("CP_SAT_INTERLEAVE", "1") != "0"
     # CDETERM: reproducible runs (see tools/patches/patch_deterministic.py)
     solver.parameters.num_search_workers = int(os.environ.get("CP_SAT_THREADS", "8"))
     solver.parameters.random_seed = int(os.environ.get("CP_SAT_SEED", "0"))
@@ -709,6 +714,9 @@ def main(argv=None):
                     help="max cycles the route itself may consume; -1 (default) = "
                          "auto, d <= min(manhattan+1, II-1); 0 = combinational only")
     ap.add_argument("--time-limit", type=float, default=60.0)
+    ap.add_argument("--det-time", type=float, default=0.0,
+                    help="deterministic time budget per solve (0 = use --time-limit);"
+                         " with a fixed thread count the result is reproducible")
     ap.add_argument("--objective", choices=("hops", "balance"), default="hops")
     ap.add_argument("--timing", choices=("bypass", "register"), default="bypass",
                     help="bypass = combinational PE output (HyCUBE); "
@@ -763,7 +771,8 @@ def main(argv=None):
             pins, info = build_and_solve(nodes, arch, ii, hops,
                                          args.time_limit, args.objective,
                                          args.route_cycles, args.timing,
-                                         select_coloc=scoloc)
+                                         select_coloc=scoloc,
+                                         det_time=args.det_time)
             tries.append((label, info))
             if pins is not None or info.startswith("UNKNOWN"):
                 break
