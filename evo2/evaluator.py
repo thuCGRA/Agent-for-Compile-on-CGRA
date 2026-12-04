@@ -57,3 +57,9 @@ def evaluate(path_user_py, gpu_ids=None):
 if __name__ == "__main__":
     prog = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "init.py")
     print(evaluate(prog))
+
+
+# Nothing to pip install: the backend runs out of ~/acc-thu/.venv and every path
+# this evaluator touches is local.  Declaring it explicitly stops famou from
+# guessing the evaluator's own module name as a PyPI dependency.
+evaluate.required_packages = []

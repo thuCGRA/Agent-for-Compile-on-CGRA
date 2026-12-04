@@ -102,7 +102,8 @@ def map_and_sim(kernel, pins_path, ii, ntr=None, timeout_map=300.0, timeout_sim=
                 why = (RE_ASSERT.search(log).group(0))[:120]
             elif "Initial target II" in log:
                 ini = initial_ii(log)
-                why = "mapper settled on a different II (initial target %s)" % (ini,)
+                why = ("no mapping at II=%d (mapper's initial target %s)"
+                       % (ii, ini))
             else:
                 why = (log.strip().splitlines() or ["rc=%s, no output" % r.returncode])[-1][:200]
             out.update(stage="route", error=why)

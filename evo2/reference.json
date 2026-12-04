@@ -1,0 +1,191 @@
+{
+ "anchors": {
+  "cp_sat": 0.42857142857142855,
+  "pf": 0.8714285714285716
+ },
+ "generated": "2026-12-04 04:53:36",
+ "kernels": {
+  "array_add": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "PASS",
+   "ii_ref": 4,
+   "nodes": 20,
+   "pf_s": 5.1
+  },
+  "array_cond": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "no routing",
+   "ii_ref": 4,
+   "nodes": 25,
+   "pf_s": 9.9
+  },
+  "conv2": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "no routing",
+   "ii_ref": 4,
+   "nodes": 22,
+   "pf_s": 2.8
+  },
+  "conv2d_2x2": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "PASS",
+   "ii_ref": 4,
+   "nodes": 39,
+   "pf_s": 12.6
+  },
+  "conv2d_3x3": {
+   "bound": 5,
+   "cp_sat_ii": 6,
+   "cp_sat_result": "wrong values",
+   "ii_ref": 6,
+   "nodes": 70,
+   "pf_s": 24.5
+  },
+  "conv3": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "no routing",
+   "ii_ref": 4,
+   "nodes": 28,
+   "pf_s": 4.8
+  },
+  "fir": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "no routing",
+   "ii_ref": 4,
+   "nodes": 21,
+   "pf_s": 6.7
+  },
+  "gemm": {
+   "bound": 9,
+   "cp_sat_ii": 9,
+   "cp_sat_result": "no routing",
+   "ii_ref": 9,
+   "nodes": 49,
+   "pf_s": 99.8
+  },
+  "gemm_w1": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "no routing",
+   "ii_ref": 5,
+   "nodes": 26,
+   "pf_s": 68.2
+  },
+  "gemm_w2": {
+   "bound": 7,
+   "cp_sat_ii": 7,
+   "cp_sat_result": "no routing",
+   "ii_ref": 7,
+   "nodes": 58,
+   "pf_s": 52.9
+  },
+  "gemm_w3": {
+   "bound": 8,
+   "cp_sat_ii": 8,
+   "cp_sat_result": "no routing",
+   "ii_ref": 9,
+   "nodes": 79,
+   "pf_s": 130.3
+  },
+  "hpcg": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "PASS",
+   "ii_ref": 4,
+   "nodes": 24,
+   "pf_s": 7.0
+  },
+  "mac": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "PASS",
+   "ii_ref": 4,
+   "nodes": 22,
+   "pf_s": 3.6
+  },
+  "mac2": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "PASS",
+   "ii_ref": 5,
+   "nodes": 37,
+   "pf_s": 1092.8
+  },
+  "microspeech_1": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "no routing",
+   "ii_ref": 6,
+   "nodes": 26,
+   "pf_s": 34.8
+  },
+  "microspeech_2": {
+   "bound": 7,
+   "cp_sat_ii": 7,
+   "cp_sat_result": "no routing",
+   "ii_ref": 9,
+   "nodes": 62,
+   "pf_s": 288.2
+  },
+  "microspeech_3": {
+   "bound": 8,
+   "cp_sat_ii": 8,
+   "cp_sat_result": "no routing",
+   "ii_ref": 8,
+   "nodes": 80,
+   "pf_s": 22.9
+  },
+  "microspeech_4": {
+   "bound": 8,
+   "cp_sat_ii": 8,
+   "cp_sat_result": "no routing",
+   "ii_ref": 8,
+   "nodes": 50,
+   "pf_s": 46.1
+  },
+  "mults1": {
+   "bound": 6,
+   "cp_sat_ii": 6,
+   "cp_sat_result": "PASS",
+   "ii_ref": 6,
+   "nodes": 36,
+   "pf_s": 518.4
+  },
+  "mults2": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "no routing",
+   "ii_ref": 4,
+   "nodes": 34,
+   "pf_s": 7.3
+  },
+  "sum": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "no routing",
+   "ii_ref": 4,
+   "nodes": 18,
+   "pf_s": 3.2
+  },
+  "trmm": {
+   "bound": 4,
+   "cp_sat_ii": 4,
+   "cp_sat_result": "PASS",
+   "ii_ref": 4,
+   "nodes": 11,
+   "pf_s": 0.9
+  }
+ },
+ "note": "bound = max(ResMinII, RecMinII, UserGivenII); ii_ref = PathFinder's own II",
+ "provenance": {
+  "cgra_xml_mapper": "21f9d8e55ae8cfeb",
+  "hycube_simulator": "319273c3100b4c1a"
+ },
+ "source": "exp/2026-12-03-place-route-grid/table_wide.csv"
+}

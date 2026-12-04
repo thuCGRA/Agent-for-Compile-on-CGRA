@@ -1,0 +1,43 @@
+# Pipeline smoke test: no LLM at all (provider: mock).  Proves that famou can
+# drive evo2/evaluator.py through the real mapper and simulator; the scores are
+# the baseline's, because the mock generator makes no real edits.
+experiment:
+  name: evo2_mock_smoke
+  task_description: "Placement policy search over CP-SAT for CGRA compilation."
+  language: python
+  strategy: greedy
+  max_iterations: 2
+  max_workers: 1
+  checkpoint_interval: 1
+  seed: 7
+  island:
+    num_islands: 1
+    island_size: 8
+    migration_interval: 10
+    migration_size: 1
+    migration_topology: ring
+    reset_interval: 20
+    reset_size: 1
+  debug:
+    enabled: false
+    max_iterations: 2
+
+infrastructure:
+  llm:
+    provider: mock
+    api_base: http://127.0.0.1:1/v1
+    model: mock
+    api_key: none
+    temperature: 0.0
+    max_tokens: 4096
+    timeout: 60
+  storage:
+    type: local
+    base_path: ./famou_data_evo2_mock
+  logger:
+    type: local
+    level: INFO
+    file_enabled: true
+  env:
+    type: local
+    timeout: 2400

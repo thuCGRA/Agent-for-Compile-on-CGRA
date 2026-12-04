@@ -1,0 +1,136 @@
+
+======================================================================
+  FAMOU 2.0 - Evolutionary Code Optimization
+======================================================================
+
+[1/6] Loading evaluator from: evo2/evaluator.py
+2026-12-04 08:57:57.861 INFO     [evaluator=evaluate] Evaluator loaded
+
+[1/6] Loading configuration from: evo2/config.mock.yaml
+2026-12-04 08:57:57.861 INFO     [experiment=evo2_mock_smoke island_sizes=[8] max_iterations=2 population_size=8] Configuration loaded
+2026-12-04 08:57:57.861 INFO     [experiment_id=evo2_mock_smoke_20261204_085757_5e42] Experiment ID generated
+
+[2/6] Setting up infrastructure...
+Infrastructure(llm=MockLLMClient(mode=single, calls=0), storage=LocalStorage(base_path=famou_data_evo2_mock), logger=LocalLogger(name=evo2_mock_smoke, experiment_id=evo2_mock_smoke_20261204_085757_5e42, text_log=famou_data_evo2_mock/evo2_mock_smoke_20261204_085757_5e42/experiment.log, jsonl_log=famou_data_evo2_mock/evo2_mock_smoke_20261204_085757_5e42/experiment.jsonl), env=<class 'famou.infrastructure.env.env_factory.EnvFactory'>, embedding=None, monitor=None, langfuse=None, backend=<famou.infrastructure.backend.threadpool_backend.ThreadPoolBackend object at 0x7fbb21adf080>, evaluator_config=None)
+2026-12-04 08:57:57.862 INFO     [llm_model=mock llm_provider=mock storage_path=./famou_data_evo2_mock storage_type=local] Infrastructure initialized
+2026-12-04 08:57:57.865 INFO     Config saved for resume support
+
+[3/6] Preparing evaluator from: evo2/evaluator.py
+2026-12-04 08:57:57.867 WARNING  [fallback_reason=No JSON object found in LLM response llm_attempt_count=3 static_packages=['evo2']] LLM evaluator dependency extraction failed; falling back to static packages
+2026-12-04 08:57:57.868 INFO     [filename=evaluator_dependency_resolution.json] Persisted evaluator dependency trace
+2026-12-04 08:57:57.868 INFO     [install_mode=deferred_runtime packages=['evo2']] Evaluator dependencies will be prepared lazily in the execution environment
+2026-12-04 08:57:57.868 INFO     [dependency_count=1 evaluator_path=evo2/evaluator.py] Evaluator prepared
+
+[4/6] Loading initial program from: evo2/init.py
+2026-12-04 08:57:57.869 INFO     [files=['init.py'] num_programs=1] Initial programs loaded
+
+[5/6] Loading strategy 'greedy'...
+      Strategy: greedy: EliteSelect → MutationGenerate → EvaluateModule → LLMJudge + FullArchivePopulation
+2026-12-04 08:57:57.892 INFO     [Init] Evolver initialized: experiment_id=evo2_mock_smoke_20261204_085757_5e42, num_programs=1, num_islands=1
+
+[6/6] Starting evolution...
+======================================================================
+2026-12-04 08:57:57.894 INFO     [Init] New experiment detected, enriching initial programs
+2026-12-04 08:57:57.894 INFO     [num_programs=1] [Init] Resolving initial program dependencies
+2026-12-04 08:57:57.897 INFO     [batch_count=1 final_packages=[] llm_success=False] [Init] Initial program dependencies resolved
+2026-12-04 08:57:57.898 INFO     [Init] Enriching 1 initial programs with 2 modules
+  trmm           OK   ii=4  done   
+  sum            OK   ii=4  done   
+  array_add      FAIL ii=4  done    
+  fir            FAIL ii=4  route   route estimation failed...
+  conv2          OK   ii=4  done   
+  mac            OK   ii=4  done   
+  hpcg           OK   ii=4  done   
+  array_cond     FAIL ii=4  done    
+  conv3          OK   ii=4  done   
+  mults2         FAIL ii=4  route   no mapping at II=4 (mapper's initial target (4, 3, 4, 4))
+  conv2d_2x2     FAIL ii=4  route   no mapping at II=4 (mapper's initial target (4, 3, 4, 4))
+  gemm_w1        FAIL ii=4  route   route estimation failed...
+  microspeech_1  FAIL ii=4  route   route estimation failed...
+  mac2           OK   ii=4  done   
+  -> combined 0.5000  validity 0.500  (7/14 ok, 7 at bound, 0s)
+2026-12-04 08:57:58.842 INFO     [Init] Enriched 1/1: init ✓ (score=0.5000, validity=0.50)
+2026-12-04 08:57:58.843 INFO     [Init] Initial programs enrichment complete
+2026-12-04 08:57:58.845 INFO     -------------------------------------------------------------------------------
+2026-12-04 08:57:58.846 INFO     [Start] Evolution: evo2_mock_smoke, Experiment ID: evo2_mock_smoke_20261204_085757_5e42, Iterations: 1 → 2, Workers: 1
+2026-12-04 08:57:58.846 INFO     -------------------------------------------------------------------------------
+2026-12-04 08:57:58.847 INFO     [Iter Start] Iteration 1/2
+  trmm           FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  sum            FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  array_add      FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  fir            FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  conv2          FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  mac            FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  hpcg           FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  array_cond     FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  conv3          FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  mults2         FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  conv2d_2x2     FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  gemm_w1        FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  microspeech_1  FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  mac2           FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  -> combined 0.0000  validity 0.000  (0/14 ok, 0 at bound, 0s)
+2026-12-04 08:57:59.076 INFO     [Iter Result] Iter 1/2 1_0_1_202612040857 ← init_island_0
+2026-12-04 08:57:59.076 INFO       Metrics: kernels_ok=0, kernels_at_bound=0, ii_sum=0, eval_seconds=0.1000, failed_kernels=trmm,sum,array_add,fir,conv2,mac,hpcg,array_cond,conv3,mults2,conv2d_2x2,gemm_w1,microspeech_1,mac2, validity=0.0000, 🪙 combined_score=0.0000
+2026-12-04 08:57:59.076 INFO       Deltas: kernels_ok=-7.0000, kernels_at_bound=-7.0000, ii_sum=-28.0000, eval_seconds=+0.1000, validity=-0.5000, combined_score=-0.5000
+2026-12-04 08:57:59.077 INFO       Time: 0.22s
+2026-12-04 08:57:59.077 INFO     [Stats] Population: 2 programs, best=0.5000, avg=0.2500, diversity=1.00, gen=1, error_count=2
+2026-12-04 08:57:59.078 INFO     [Checkpoint] Saved checkpoint at iteration 1 (archive_size=2)
+2026-12-04 08:57:59.078 INFO     [Iter Start] Iteration 2/2
+  trmm           FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  sum            FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  array_add      FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  fir            FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  conv2          FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  mac            FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  hpcg           FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  array_cond     FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  conv3          FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  mults2         FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  conv2d_2x2     FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  gemm_w1        FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  microspeech_1  FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  mac2           FAIL ii=-  program import failed: AttributeError: program has no place(prob)
+  -> combined 0.0000  validity 0.000  (0/14 ok, 0 at bound, 0s)
+2026-12-04 08:57:59.296 INFO     [Iter Result] Iter 2/2 2_0_1_202612040857 ← init_island_0
+2026-12-04 08:57:59.296 INFO       Metrics: kernels_ok=0, kernels_at_bound=0, ii_sum=0, eval_seconds=0.1000, failed_kernels=trmm,sum,array_add,fir,conv2,mac,hpcg,array_cond,conv3,mults2,conv2d_2x2,gemm_w1,microspeech_1,mac2, validity=0.0000, 🪙 combined_score=0.0000
+2026-12-04 08:57:59.296 INFO       Deltas: kernels_ok=-7.0000, kernels_at_bound=-7.0000, ii_sum=-28.0000, eval_seconds=+0.1000, validity=-0.5000, combined_score=-0.5000
+2026-12-04 08:57:59.297 INFO       Time: 0.21s
+2026-12-04 08:57:59.297 INFO     [Stats] Population: 3 programs, best=0.5000, avg=0.1667, diversity=0.67, gen=1, error_count=3
+2026-12-04 08:57:59.298 INFO     [Checkpoint] Saved checkpoint at iteration 2 (archive_size=3)
+2026-12-04 08:57:59.299 INFO     -------------------------------------------------------------------------------
+2026-12-04 08:57:59.299 INFO     [Complete] Evolution complete: evo2_mock_smoke, final_iteration=2, population=3, archive_size=3
+2026-12-04 08:57:59.299 INFO     [Complete] Best program: init_island_0(score=0.5000, population=3)
+2026-12-04 08:57:59.300 INFO     -------------------------------------------------------------------------------
+2026-12-04 08:57:59.301 INFO     [Checkpoint] Saved checkpoint at iteration 2 (archive_size=3)
+2026-12-04 08:57:59.303 INFO     [Output] Generated output JSON files in famou_data_evo2_mock/evo2_mock_smoke_20261204_085757_5e42
+
+======================================================================
+  EVOLUTION COMPLETE
+======================================================================
+
+  Iterations completed: 2
+  Archive size: 3
+  Final population size: 3
+
+  Best program:
+    ID: init_island_0
+    Score: 0.500000
+    Generation: 0
+    Metrics: {'kernels_ok': 7, 'kernels_at_bound': 7, 'ii_sum': 28, 'eval_seconds': 0.0, 'failed_kernels': 'array_add,fir,array_cond,mults2,conv2d_2x2,gemm_w1,microspeech_1'}
+
+  Top 5 programs:
+    1. init_island_0: 0.500000
+    2. 1_0_1_202612040857: 0.000000
+    3. 2_0_1_202612040857: 0.000000
+
+======================================================================
+  DATA STORAGE
+======================================================================
+
+  All results saved to: famou_data_evo2_mock/evo2_mock_smoke_20261204_085757_5e42/
+    - Experiment state: experiment.json
+    - Programs: programs/3 files
+    - Rollout results: results/2 files
+
+======================================================================

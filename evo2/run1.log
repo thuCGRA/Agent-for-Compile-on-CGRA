@@ -1,0 +1,16 @@
+
+======================================================================
+  FAMOU 2.0 - Evolutionary Code Optimization
+======================================================================
+
+[1/6] Loading evaluator from: /home/sutong/acc-thu/evo2/evaluator.py
+2026-12-04 08:15:49.212 INFO     [evaluator=evaluate] Evaluator loaded
+
+[1/6] Loading configuration from: /home/sutong/acc-thu/evo2/config.yaml
+2026-12-04 08:15:49.212 INFO     [experiment=cgra_policy_fit14 island_sizes=[40, 40] max_iterations=6 population_size=80] Configuration loaded
+2026-12-04 08:15:49.212 INFO     [experiment_id=cgra_policy_fit14_20261204_081549_3fad] Experiment ID generated
+
+[2/6] Setting up infrastructure...
+Infrastructure(llm=OpenAIClient(model=deepseek-v4.1-flash, temperature=0.8, max_tokens=32768), storage=LocalStorage(base_path=famou_data_evo2), logger=LocalLogger(name=cgra_policy_fit14, experiment_id=cgra_policy_fit14_20261204_081549_3fad, text_log=famou_data_evo2/cgra_policy_fit14_20261204_081549_3fad/experiment.log, jsonl_log=famou_data_evo2/cgra_policy_fit14_20261204_081549_3fad/experiment.jsonl), env=<class 'famou.infrastructure.env.env_factory.EnvFactory'>, embedding=None, monitor=None, langfuse=None, backend=<famou.infrastructure.backend.threadpool_backend.ThreadPoolBackend object at 0x7f69f42f23f0>, evaluator_config=None)
+2026-12-04 08:15:49.248 INFO     [llm_model=deepseek-v4.1-flash llm_provider=openai storage_path=./famou_data_evo2 storage_type=local] Infrastructure initialized
+2026-12-04 08:15:49.253 INFO     Config saved for resume support

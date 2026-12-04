@@ -31,7 +31,7 @@ CALIB = os.path.join(HERE, "calibration.json")
 # candidate that shells out to the CP-SAT model must not see a different seed
 # than the one the reference values were measured with.
 CHILD_ENV = {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONHASHSEED": "0",
-             "CP_SAT_THREADS": "8", "CP_SAT_INTERLEAVE": "1"}
+             "CP_SAT_THREADS": "1", "CP_SAT_INTERLEAVE": "0"}
 
 NODE_START = re.compile(r"<Node\s+([^>]*)>", re.S)
 NODE_IDX = re.compile(r'idx\s*=\s*"?(\d+)"?')
@@ -107,7 +107,11 @@ def evaluate(program_path, kernels=None, meta=None, det=None, ntr=None,
     program_path = os.path.abspath(program_path)
     src = open(program_path, "rb").read()
     work = paths.ensure(os.path.join(paths.WORK, "eval"))
-    wd = os.path.join(work, "wd_%s" % _sha_bytes(src + repr((kernels, det, ntr)).encode()))
+    # unique per invocation: two evaluations running at once (famou workers, a
+    # manual check) must not delete each other's scaffolding.  Reuse is what the
+    # placement cache is for, not the work directory.
+    wd = os.path.join(work, "wd_%s_%d" % (_sha_bytes(src + repr((kernels, det, ntr)).encode()),
+                                          os.getpid()))
     shutil.rmtree(wd, ignore_errors=True)
     os.makedirs(wd)
 
@@ -137,7 +141,11 @@ def evaluate(program_path, kernels=None, meta=None, det=None, ntr=None,
                 return k, g
             except ValueError:
                 os.remove(ck)
-        d = os.path.dirname(prob["workdir"])
+        # prob["workdir"] IS this kernel's directory.  Taking dirname here made
+        # all fourteen kernels share one prob.json/placement.json, so whichever
+        # child wrote last decided the others' verdicts -- and the set of kernels
+        # that "failed" changed from run to run.
+        d = prob["workdir"]
         os.makedirs(d, exist_ok=True)
         pp, rp = os.path.join(d, "prob.json"), os.path.join(d, "placement.json")
         json.dump([prob], open(pp, "w"))
@@ -145,21 +153,25 @@ def evaluate(program_path, kernels=None, meta=None, det=None, ntr=None,
         # two minutes per kernel), so the placement is cached by
         # (program, kernel, budget).  Without that, re-judging one program costs
         # as much as judging a new one and the island's elites never converge.
+        r = None
         try:
-            subprocess.run([paths.PY, RUNNER, "--program", program_path,
-                            "--probs", pp, "--out", rp],
-                           cwd=d, timeout=prob["wall_budget"] + 180.0,
-                           env=dict(os.environ, **CHILD_ENV),
-                           capture_output=True, text=True)
+            r = subprocess.run([paths.PY, RUNNER, "--program", program_path,
+                                "--probs", pp, "--out", rp],
+                               cwd=d, timeout=prob["wall_budget"] + 180.0,
+                               env=dict(os.environ, **CHILD_ENV),
+                               capture_output=True, text=True)
         except subprocess.TimeoutExpired:
             return k, {"error": "program timed out after %.0fs"
                                 % (prob["wall_budget"] + 180.0)}
+        except Exception as exc:
+            return k, {"error": "could not start the program: %r" % (exc,)}
         try:
             g = json.load(open(rp))[k]
         except Exception as exc:
-            tail = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-3:]
-            return k, {"error": "no placement for %s: %r; child said: %s"
-                                % (k, exc, " | ".join(tail)[:300])}
+            said = ((getattr(r, "stdout", "") or "") + (getattr(r, "stderr", "") or "")).strip()
+            return k, {"error": "no placement for %s: %r; rc=%s; child said: %s"
+                                % (k, exc, getattr(r, "returncode", "?"),
+                                   " | ".join(said.splitlines()[-3:])[:400])}
         if use_cache and "error" not in g:
             json.dump(g, open(ck, "w"))
         g["placement_source"] = "run"

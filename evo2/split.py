@@ -28,14 +28,14 @@ NTR = 40
 # Deterministic-time budget handed to one solve, per kernel.  Calibrated from
 # the archived first-solution times (6-16 s for <=26 nodes, 15-29 s for 28-39,
 # 28-75 s for the rest) -- a full stop well before the 900 s the grid run used.
-DET_FIT = 90.0
-DET_HOLDOUT = 150.0
+DET_FIT = 40.0
+DET_HOLDOUT = 90.0
 
 # Wall clock cap = this * the deterministic budget.  calibrate.py measures the
 # real ratio on this machine and writes it to evo2/calibration.json; this is the
 # conservative fallback.
-WALL_SCALE = 2.5
-CONC = 3                    # kernels solved at the same time
+WALL_SCALE = 3.0
+CONC = 14                   # one subprocess per kernel, single-threaded CP-SAT
 
 
 def kernels(which="fit"):

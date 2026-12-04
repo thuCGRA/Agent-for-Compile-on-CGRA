@@ -12,6 +12,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# pypi.org is unreachable from this machine; famou still tries to pip install
+# whatever it believes the evaluator needs, so point pip somewhere real.
+export PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}"
 E="$ROOT/evo2"
 FAMOU_HOME="${FAMOU_HOME:-$HOME/famou-v2}"
 FAMOU_PY="${FAMOU_PY:-$HOME/miniconda3/envs/famou/bin/python}"
