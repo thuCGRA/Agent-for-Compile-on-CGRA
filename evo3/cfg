@@ -1,0 +1,148 @@
+experiment:
+  name: cgra_mapper_evo3_pathfinder
+  language: python
+  strategy: greedy
+  max_iterations: 6
+  max_workers: 4
+  checkpoint_interval: 1
+  seed: 20261207
+
+  task_description: |
+    You are writing a *placement policy* for a CGRA compiler.  The router and
+    the judge are fixed: PathFinder, then the cycle-accurate HyCUBE simulator.
+    You cannot change them, and you cannot relax the pass gate.
+
+    ## What the pipeline does
+
+    For each kernel the harness executes your `place(prob)` once, then calls:
+
+        cgra_xml_mapper -d dfg.xml -j arch.json -x 4 -y 4 -i <your ii> -m 0 \
+                        --pins pins.txt --pins_mode 7
+        hycube_simulator -c <bitstream> -d <trace> -a <mem_alloc> -m 4096 ...
+
+    `--pins_mode 7` means: every node must be placed at exactly the (x, y, t)
+    your dict specifies, and every edge is routed by PathFinder's own
+    bidirectional router.  If the placement is unroutable, or the simulator
+    reports a single mismatch, the kernel scores zero.  There is no repair mode
+    and no fallback: get the placement right or get nothing.
+
+    ## What you return
+
+        {"ii": <int>, "pins": {<node id>: (<x>, <y>, <t>)}, "note": "<short>"}
+
+    Every node in the DFG must appear exactly once.  `t` is the *phase*, i.e. it
+    must satisfy 0 <= t < ii.  Omit a node and the mapper reports
+    "PINONLY: node N has no pin" and fails.
+
+    ## The hard part: the phase is PathFinder's output, not yours
+
+    PathFinder's estimate asserts
+
+        latency % ii == PE->T
+
+    at every destination port, and it computes `latency` as the data's arrival
+    time -- the accumulation of operation latencies and hop counts along the
+    path.  So a phase is only accepted when it equals
+
+        t[c] = ( t[p] + lat(p) + hops(p, c) ) mod ii
+
+    for the hops the router will actually take, which is at least the Manhattan
+    distance and can be more when ports are congested.  `seeds/_lib.py` gives you
+    `propagate_t(nodes, xy, ii, arch)`, which applies this recurrence with the
+    Manhattan distance.  Two consequences:
+
+      * a placement whose nodes sit far apart has large hop counts, so the phase
+        you derive and the phase the router derives diverge, and the kernel dies
+        in `stage=pins`;
+      * a compact placement (children next to their parents, one column per hop)
+        is what makes the recurrence trustworthy.
+
+    Measured on 22 kernels: the DFG's own `ASAP` field is *not* the phase --
+    `t - ASAP % ii` scatters over -3..+3 -- so do not simply copy ASAP.
+
+    ## Scoring (per kernel)
+
+        gate:   routed AND mismatches == 0 AND matches > 0 AND ii <= ii_ref
+        ii_term   = 1.0 if ii < ii_ref else 0.5
+        time_term = 2 * t_ref / (t_ref + t_prog)
+        value     = 0.5 * ii_term + 0.5 * time_term
+        failed the gate -> 0.0
+
+    `t_prog` is the wall time of *your program plus its mapper call*, so a
+    policy that spends 40 seconds inside CP-SAT and saves the router 1 ms is
+    scored as slow, correctly.  `combined_score` is the mean over the 14 fit
+    kernels; `validity` is the fraction that cleared the gate.
+
+    Calibration, so you know what the numbers mean:
+
+        1.000  the baseline: same II, same speed as PathFinder-native
+        0.750  you reproduce PathFinder's placement but pay for a second call
+        1.250  same II, three times faster than PathFinder
+        1.000+ every kernel one II better, at the same speed
+
+    Only 6 of the 14 fit kernels have an II margin at all (mac2, gemm_w1,
+    microspeech_1, microspeech_2, conv2d_3x3, gemm_w3); on the other 8 the
+    incoming II *is* the bound, so time is the only axis.  Do not chase II=3.
+
+    ## What is available to you
+
+    `seeds/_lib.py` is importable from your file (add its directory to
+    `sys.path`, as the seeds do).  It is frozen and not evolved.  It provides
+    `parse_dfg`, `parse_arch`, `lat_of`, `dist`, `topo`, `propagate_t`,
+    `is_mem`, and `call_mapper(prob, pins=None, ii=0, timeout=None)` which runs
+    PathFinder once (no pins) and returns the placement it found.
+
+    `prob` carries: `kernel`, `dfg`, `arch` (paths), `dims`, `bound` (a lower
+    bound on II), `incumbent_ii` (the baseline II), `place_timeout` (60 s on the
+    fit split, enforced), `workdir`, `python`, `ilp_mapper`, `mapper`, `nodes`,
+    `ops`.  It does *not* carry the baseline's placement or its time.
+
+    ## Rules
+
+      * No MRRG, no CP-SAT routing, no hybrid router: the verdicts would stop
+        being comparable.  Invoking MRRG or shelling out to another router is
+        rejected outright.
+      * Never hard-code a kernel name or a node table; the policy is scored on
+        kernels you cannot see.
+      * Determinism: same input, same output.  Seed any randomness from the
+        kernel name, not from time or `id()`.
+      * Stay inside the 60 s placement budget.  A timeout scores zero.
+
+  island:
+    num_islands: 4
+    island_size: 100
+    migration_interval: 2
+    migration_size: 2
+    reset_interval: 10
+    reset_size: 2
+
+  debug:
+    enabled: false
+    max_iterations: 2
+
+infrastructure:
+  llm:
+    provider: openai
+    api_base: __API_BASE__
+    model: __MODEL__
+    api_key: __API_KEY__
+    temperature: 0.8
+    max_tokens: 32768
+    timeout: 3600
+    stream: true
+  storage:
+    type: local
+    base_path: ./evo3/famou_data
+  logger:
+    type: local
+    level: INFO
+    file_enabled: true
+  env:
+    type: local
+    timeout: 2400
+  monitor:
+    enabled: false
+    type: wandb
+    project: cgra-mapper-evo3
+  langfuse:
+    enabled: false

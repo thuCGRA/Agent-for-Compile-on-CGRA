@@ -1,0 +1,170 @@
+# evo3 protocol — placement evolution on a fixed PathFinder backend
+
+Written before the first run and not edited afterwards.  Anything that changed
+later belongs in a new section with a date, so a reader can tell what was
+decided in advance from what was decided after seeing the numbers.
+
+## 1. What is being asked
+
+Given a DFG and an ADL, produce the `(x, y, t)` of every node so that
+
+* PathFinder routes it at an II no worse than its own, and
+* `hycube_simulator` reports zero mismatches,
+
+in less wall time than PathFinder's own placement takes, and ideally at a
+smaller II.
+
+Only the placement policy is evolved.  The router is PathFinder, the judge is
+the simulator, and neither is a variable: this track exists to measure whether a
+learned policy can replace the *heuristic* half of the compiler while leaving the
+*search* half intact.  A second track (MRRG as the router, for quality rather
+than speed) is deliberately out of scope here; mixing the two would make every
+number incomparable.
+
+## 2. Why the backend cannot be swapped
+
+evo2 pinned `(x, y, t)` and let `--pins_mode 7` route edge by edge with no global
+repair, which produced false negatives: `fir` was refused by that pipeline but is
+391/0 PASS when the same placement is routed by MRRG.  So evo2's failure rate
+measured the quality of the *pair*, not of the placement.
+
+evo3 keeps mode 7 but compares only against PathFinder's own placement on the
+same kernels, so the paired comparison isolates what the policy contributes.  A
+placement that PathFinder refuses is still a failure here — but it is a
+*relative* failure, and the reference point moves with the backend instead of
+being an artifact of the harness.
+
+## 3. Frozen
+
+| item | value |
+|---|---|
+| placement backend | PathFinder only; mode 7 for pinned, mode 0 to consult it |
+| router | PathFinder's bidirectional router; no MRRG, no CP-SAT routing, no hybrids |
+| judge | `hycube_simulator`, traces at NTR=40 |
+| fit / holdout | the evo2 partition, unchanged |
+| II reference | PathFinder-native at `-i 0`, median of 3 runs |
+| time reference | same run, wall clock of the mapper process |
+| CP-SAT threads | `CP_SAT_THREADS=1`, `CP_SAT_INTERLEAVE=0` |
+| hash seed | `PYTHONHASHSEED=0` |
+| placement budget | 60 s per kernel (fit), 120 s (holdout) |
+| mapper / sim caps | 120 s each |
+| cache key | program sha + kernel + II + NTR + `version.stamp()` |
+
+`version.stamp()` mixes in the sha of the mapper, the simulator, `ilp_mapper.py`
+and the whole evo3 tree, so a rebuilt binary or an edited helper invalidates every
+verdict rather than silently inheriting one.
+
+## 4. Gate and score
+
+Per kernel:
+
+```
+gate      : routed AND mismatches == 0 AND matches > 0 AND ii <= ii_ref
+ii_term   : 1.0 if ii < ii_ref else 0.5
+time_term : 2 * t_ref / (t_ref + t_prog)          in (0, 2]
+value     : 0.5 * ii_term + 0.5 * time_term        if gate, else 0.0
+```
+
+`combined_score` is the mean over the 14 fit kernels; `validity` is the fraction
+that cleared the gate.  `t_prog` is the wall time of the candidate program
+*including* any mapper call it makes, measured in the same run, so trading time
+for quality is visible instead of free.
+
+Anchors:
+
+| score | meaning |
+|---|---|
+| 0.000 | nothing routes, or routes wrong |
+| 0.500 | same II, twice the time of PathFinder |
+| 0.750 | same II, same time (the baseline itself) |
+| 1.000 | same II, a third of the time |
+| 1.250 | same II, negligible time |
+| 1.000+ | one II better at baseline speed, or better |
+
+`time_term` saturates: it cannot pay more than 2.0, so a policy that is
+infinitely fast caps at 1.25 per kernel.  II is the only axis that can push a
+kernel value above 1.25, and it is only available where `ii_ref > bound`.
+
+## 5. Reference table (measured, not assumed)
+
+PathFinder-native, median of 3, `evo3/reference.json`:
+
+| kernel | split | nodes | bound | ii_ref | t_ref |
+|---|---|---|---|---|---|
+| trmm | fit | 11 | 4 | 4 | 0.45 s |
+| sum | fit | 18 | 4 | 4 | 1.38 s |
+| array_add | fit | 20 | 4 | 4 | 2.37 s |
+| fir | fit | 21 | 4 | 4 | 2.82 s |
+| conv2 | fit | 22 | 4 | 4 | 1.31 s |
+| mac | fit | 22 | 4 | 4 | 2.17 s |
+| hpcg | fit | 24 | 4 | 4 | 2.82 s |
+| array_cond | fit | 25 | 4 | 4 | 4.44 s |
+| conv3 | fit | 28 | 4 | 4 | 3.46 s |
+| mults2 | fit | 34 | 4 | 4 | 4.77 s |
+| conv2d_2x2 | fit | 39 | 4 | 4 | 6.80 s |
+| gemm_w1 | fit | 26 | 4 | **5** | 31.08 s |
+| microspeech_1 | fit | 26 | 4 | **6** | 21.28 s |
+| mac2 | fit | 37 | 4 | **5** | 636.02 s |
+| mults1 | holdout | 36 | 6 | 6 | 367.91 s |
+| conv2d_3x3 | holdout | 70 | 5 | **6** | 24.22 s |
+| gemm | holdout | 49 | 9 | 9 | 45.41 s |
+| microspeech_2 | holdout | 62 | 7 | **9** | 245.70 s |
+| microspeech_3 | holdout | 80 | 8 | 8 | 19.74 s |
+| microspeech_4 | holdout | 50 | 8 | 8 | 41.40 s |
+| gemm_w2 | holdout | 58 | 7 | 7 | 52.80 s |
+| gemm_w3 | holdout | 79 | 8 | **9** | 120.65 s |
+
+Replaying PathFinder's own pins through mode 7 succeeds on all 22 kernels and
+takes 0.06–2.98 s, versus 0.45–636 s for its own search.  So the reference
+placement is *self-consistent*: the mapper never refuses its own answer.  That is
+the headroom this track measures.
+
+Three fit kernels have an II margin (`gemm_w1`, `microspeech_1`, `mac2`); the
+other eleven sit at their bound.  The realistic win is therefore speed first, II
+where available — a policy claiming II=3 everywhere is claiming something the
+bound forbids.
+
+## 6. Seeds (each island starts from one)
+
+| seed | idea | 3-kernel anchor |
+|---|---|---|
+| `seed_pf_native` | ask PathFinder, replay it | 0.7167 |
+| `seed_verify` | propose geometry, probe once, fall back | 0.7115 |
+| `seed_chain` | children next to parents; phase from hop count | 0.7054 |
+| `seed_column_t` | column = phase, row = slot within the phase | 0.7157 |
+
+All four fall back to the backend when their proposal is refused, so no island
+starts at zero and the only thing left to earn is whether the geometry is
+accepted *without* the fallback.  `seed_cpsat_spatial` exists but is not seeded:
+at a budget small enough to be worth its time, CP-SAT found nothing on the three
+probe kernels, and a 10 s solver call per kernel costs more than it can recover.
+
+## 7. Decision rules, fixed in advance
+
+* A run is reported by its fit score.  The holdout is evaluated **once**, on the
+  single best program of the run, and reported as one line.
+* A difference of less than 0.02 in `combined_score` is not a result; the
+  reference table itself moves by more than that between days on a shared box.
+* Any program scoring above the best seed is audited: run two kernels twice,
+  compare the pins md5, and re-run with `--no-cache`.  Non-identical verdicts
+  disqualify the run, not just the program.
+* Timing is measured on the same box under the same load; the run records the
+  load in `metrics`.  A policy that wins only by being measured on an idle box
+  is not a win.
+* A program that names a kernel, or ships a table of placements, is rejected by
+  audit even if it scores well.
+
+## 8. Threats this protocol does not remove
+
+1. **Reference times are noisy on a shared machine.** `mac2` took 636 s once;
+   part of that is PathFinder's II search, part is other people's jobs.  The
+   score uses a ratio, which damps but does not remove it.
+2. **A policy may learn the backend's quirks rather than placement.** The probe
+   seed shows that one mapper call is a cheap oracle; a policy that probes
+   repeatedly is not cheating but is buying answers, and its cost is charged.
+3. **14 kernels is a small sample.** A 0.02 difference is inside the noise; the
+   holdout exists precisely so we do not tune to it.
+4. **PathFinder's timing depends on build flags.** `-O2`, Debug asserts and the
+   conda GCC 7.5 toolchain are frozen in `toolchain/`, and `version.stamp()`
+   includes the binary hash, but a rebuild from a different directory yields a
+   different hash and a fresh cache.

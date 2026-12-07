@@ -31,3 +31,9 @@ evo2/calibration.json
 evo2/data/
 famou_data_evo2/
 runs/casefix/
+
+# evo3: secrets, scratch and verdict caches
+evo3/config.yaml
+evo3/work/
+evo3/famou_data/
+evo3/*.log

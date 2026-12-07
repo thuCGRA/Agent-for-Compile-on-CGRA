@@ -1,0 +1,344 @@
+{
+ "anchors": {
+  "pathfinder": 0.75
+ },
+ "generated": "2026-12-07 09:49:10",
+ "kernels": {
+  "array_add": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 20,
+   "nodes": 20,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 2.365,
+   "t_ref_all": [
+    2.359,
+    2.365,
+    2.467
+   ],
+   "t_replay": 0.091
+  },
+  "array_cond": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 25,
+   "nodes": 25,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 4.437,
+   "t_ref_all": [
+    4.407,
+    4.437,
+    4.507
+   ],
+   "t_replay": 0.252
+  },
+  "conv2": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 22,
+   "nodes": 22,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 1.309,
+   "t_ref_all": [
+    1.304,
+    1.309,
+    1.325
+   ],
+   "t_replay": 0.124
+  },
+  "conv2d_2x2": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 39,
+   "nodes": 39,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 6.799,
+   "t_ref_all": [
+    6.742,
+    6.799,
+    6.826
+   ],
+   "t_replay": 0.236
+  },
+  "conv2d_3x3": {
+   "bound": 5,
+   "ii_ref": 6,
+   "n_pins": 70,
+   "nodes": 70,
+   "replay_ii": 6,
+   "replay_ok": true,
+   "t_ref": 24.218,
+   "t_ref_all": [
+    24.021,
+    24.218,
+    24.385
+   ],
+   "t_replay": 0.314
+  },
+  "conv3": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 28,
+   "nodes": 28,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 3.465,
+   "t_ref_all": [
+    3.405,
+    3.465,
+    3.498
+   ],
+   "t_replay": 0.206
+  },
+  "fir": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 21,
+   "nodes": 21,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 2.824,
+   "t_ref_all": [
+    2.795,
+    2.824,
+    2.833
+   ],
+   "t_replay": 0.204
+  },
+  "gemm": {
+   "bound": 9,
+   "ii_ref": 9,
+   "n_pins": 49,
+   "nodes": 49,
+   "replay_ii": 9,
+   "replay_ok": true,
+   "t_ref": 45.409,
+   "t_ref_all": [
+    43.849,
+    45.409,
+    45.496
+   ],
+   "t_replay": 0.353
+  },
+  "gemm_w1": {
+   "bound": 4,
+   "ii_ref": 5,
+   "n_pins": 26,
+   "nodes": 26,
+   "replay_ii": 5,
+   "replay_ok": true,
+   "t_ref": 31.084,
+   "t_ref_all": [
+    29.139,
+    31.084,
+    31.306
+   ],
+   "t_replay": 0.265
+  },
+  "gemm_w2": {
+   "bound": 7,
+   "ii_ref": 7,
+   "n_pins": 58,
+   "nodes": 58,
+   "replay_ii": 7,
+   "replay_ok": true,
+   "t_ref": 52.804,
+   "t_ref_all": [
+    52.703,
+    52.804,
+    53.129
+   ],
+   "t_replay": 0.225
+  },
+  "gemm_w3": {
+   "bound": 8,
+   "ii_ref": 9,
+   "n_pins": 79,
+   "nodes": 79,
+   "replay_ii": 9,
+   "replay_ok": true,
+   "t_ref": 120.647,
+   "t_ref_all": [
+    120.529,
+    120.647,
+    127.273
+   ],
+   "t_replay": 0.24
+  },
+  "hpcg": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 24,
+   "nodes": 24,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 2.82,
+   "t_ref_all": [
+    2.804,
+    2.82,
+    2.854
+   ],
+   "t_replay": 0.144
+  },
+  "mac": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 22,
+   "nodes": 22,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 2.17,
+   "t_ref_all": [
+    2.135,
+    2.17,
+    2.199
+   ],
+   "t_replay": 0.144
+  },
+  "mac2": {
+   "bound": 4,
+   "ii_ref": 5,
+   "n_pins": 37,
+   "nodes": 37,
+   "replay_ii": 5,
+   "replay_ok": true,
+   "t_ref": 636.017,
+   "t_ref_all": [
+    635.398,
+    636.017,
+    665.001
+   ],
+   "t_replay": 0.161
+  },
+  "microspeech_1": {
+   "bound": 4,
+   "ii_ref": 6,
+   "n_pins": 26,
+   "nodes": 26,
+   "replay_ii": 6,
+   "replay_ok": true,
+   "t_ref": 21.284,
+   "t_ref_all": [
+    20.399,
+    21.284,
+    22.118
+   ],
+   "t_replay": 0.22
+  },
+  "microspeech_2": {
+   "bound": 7,
+   "ii_ref": 9,
+   "n_pins": 62,
+   "nodes": 62,
+   "replay_ii": 9,
+   "replay_ok": true,
+   "t_ref": 245.701,
+   "t_ref_all": [
+    238.863,
+    245.701,
+    256.577
+   ],
+   "t_replay": 2.985
+  },
+  "microspeech_3": {
+   "bound": 8,
+   "ii_ref": 8,
+   "n_pins": 80,
+   "nodes": 80,
+   "replay_ii": 8,
+   "replay_ok": true,
+   "t_ref": 19.738,
+   "t_ref_all": [
+    19.57,
+    19.738,
+    20.04
+   ],
+   "t_replay": 0.232
+  },
+  "microspeech_4": {
+   "bound": 8,
+   "ii_ref": 8,
+   "n_pins": 50,
+   "nodes": 50,
+   "replay_ii": 8,
+   "replay_ok": true,
+   "t_ref": 41.402,
+   "t_ref_all": [
+    41.28,
+    41.402,
+    41.48
+   ],
+   "t_replay": 0.196
+  },
+  "mults1": {
+   "bound": 6,
+   "ii_ref": 6,
+   "n_pins": 36,
+   "nodes": 36,
+   "replay_ii": 6,
+   "replay_ok": true,
+   "t_ref": 367.914,
+   "t_ref_all": [
+    365.543,
+    367.914,
+    380.832
+   ],
+   "t_replay": 0.132
+  },
+  "mults2": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 34,
+   "nodes": 34,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 4.77,
+   "t_ref_all": [
+    4.734,
+    4.77,
+    4.79
+   ],
+   "t_replay": 0.243
+  },
+  "sum": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 18,
+   "nodes": 18,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 1.378,
+   "t_ref_all": [
+    1.376,
+    1.378,
+    1.387
+   ],
+   "t_replay": 0.077
+  },
+  "trmm": {
+   "bound": 4,
+   "ii_ref": 4,
+   "n_pins": 11,
+   "nodes": 11,
+   "replay_ii": 4,
+   "replay_ok": true,
+   "t_ref": 0.451,
+   "t_ref_all": [
+    0.42,
+    0.451,
+    0.547
+   ],
+   "t_replay": 0.064
+  }
+ },
+ "kind": "pathfinder-native",
+ "provenance": {
+  "cgra_xml_mapper": "21f9d8e55ae8cfeb",
+  "hycube_simulator": "319273c3100b4c1a"
+ },
+ "stamp": "evo3.v1|6dd1b1674664bb1a|42f5f9f0fe2d4570|21f9d8e55ae8cfeb|319273c3100b4c1a|-|-|3.11|x86_64|effb50d"
+}
