@@ -1,96 +1,80 @@
+# Copy to evo3/config.yaml and fill api_base / model / api_key.
+# evo3/config.yaml is gitignored.
+
 experiment:
-  name: cgra_mapper_evo3_static
+  name: cgra_mapper_evo3_stratified
+  task_description: |
+    You are evolving a PURE-STATIC spatial placement algorithm for a 4x4 HyCUBE
+    CGRA (`evo3` stratified track, PROTOCOL §11–§12).
+
+    CONTRACT
+      * Implement `place(prob) -> {"ii": int, "pins": {node_id: (x, y, t)}, "note": str}`.
+      * Frozen downstream backend: Morpher's PathFinder (`-m 0 --pins_mode 1`)
+        routes the DFG respecting your pins, then `hycube_simulator` verifies
+        zero mismatches across up to 40 traces.
+      * STRICTLY PURE-STATIC: calling `call_mapper`, `subprocess`, `cgra_xml_mapper`,
+        `ilp_mapper`, `map_and_sim`, `os.system`, `os.spawn`, `os.exec`, `popen`,
+        or `networkx` in executable code is FORBIDDEN and rejected immediately.
+      * Must be deterministic (no unseeded randomness) and general (NEVER hardcode
+        kernel names or lookup tables).
+
+    SCORING (per kernel, averaged over 13 fit kernels spanning 11–50 nodes and II 4..9)
+      * Gate: routed at requested II <= incumbent_ii, zero simulator mismatches,
+        and at least one pin honoured. Failing the gate scores 0.0 for that kernel.
+      * Value if passing gate:
+          0.85 * (pins_honoured / n_nodes) + 0.15 * (2.0 / (2.0 + t_prog + map_s))
+      * Note: `pins_honoured` counts pins whose final routed PE matches your pin.
+        Using `t = -1` pins spatial PE `(x, y)` while letting PathFinder choose
+        the exact cycle (and still counts as honoured).
+
+    AVAILABLE HELPER (`import _lib`)
+      * `_lib.parse_dfg(prob["dfg"]) -> {idx: {"op": str, "asap": int, "alap": int,
+          "var": str|None, "ins": [int], "outs": [int],
+          "nextiter_outs": [int], "rec_parents": [int]}}`
+      * `_lib.parse_arch(prob["arch"]) -> {"dims": (X, Y), "alu": [(x, y), ...],
+          "mem": [(x, y), ...], "var_bank": {var_name: bank_id},
+          "bank_pes": {bank_id: [(x, y), ...]}, "ops_alu": {op: lat}, "ops_mem": {op: lat}}`
+      * `_lib.is_mem(op) -> bool`, `_lib.lat_of(arch, op, is_mem) -> int`,
+        `_lib.dist(a, b) -> int` (Manhattan), `_lib.topo(nodes) -> [int]`.
+      * `prob` keys: `dfg`, `arch`, `dims`, `bound`, `incumbent_ii`, `nodes`, `ops`.
+
+    KEY DOMAIN INSIGHTS (MIXED SMALL + LARGE / HIGH-II DFGs)
+      * Fit and unseen kernels span BOTH small low-II DFGs (11–39 nodes, II=4..5)
+        AND large high-II DFGs (36–80 nodes, II=6..9).
+      * Memory ops (`_lib.is_mem(op)`) MUST sit on `x = 0` PEs belonging to their
+        variable's bank (`bank_pes[var_bank[var]]`). ALU ops sit on `x >= 1`.
+        Nodes whose op is not declared in `ops_alu`/`ops_mem` should be left unpinned.
+      * Per-PE load must never exceed `II`, and leaving headroom (`load <= II - 1`
+        or even `II - 2` on high-II graphs) prevents routing stalls and relocations.
+      * Avoid same-PE same-modulo-phase (`(x, y, est_t % II)`) collisions; tracking
+        latency+wire-delay estimated arrival time `est_t` (not just raw ASAP) reduces
+        both routing assertions (`SR_RI`/`NR_RI`) and simulator dual-valid hazards
+        (`!(I1isvalid && I2isvalid)`).
+      * Loop-carried recurrence edges (`nextiter_outs`, `rec_parents`) need short
+        Manhattan distance (`dist <= II - lat`) to close inside one modulo iteration.
+      * CRUCIAL FOR LARGE / HIGH-II GRAPHS: pinning 100% of nodes on 50–80 node
+        `II=6..9` graphs over-constrains PathFinder and causes routing failures!
+        Think carefully about size/density-adaptive selective pinning: keep high
+        coverage (~90–100%) on small/low-II graphs, while on dense/high-II graphs
+        selectively pin the structural backbone (memory ops, recurrence cycles,
+        critical-path / high-degree hubs, or cleanly spaced subsets) leaving enough
+        unpinned slack or PE headroom for PathFinder to succeed with high honoured
+        coverage and fast routing.
+      * Keep your code concise, self-contained, and strictly valid Python.
   language: python
-  strategy: greedy
+  strategy: multi_agent
   max_iterations: 15
   max_workers: 2
-  checkpoint_interval: 1
-  seed: 20261208
-
-  task_description: |
-    You are evolving a PURE STATIC placement policy for a CGRA compiler.
-
-    CONTEXT
-    A DFG of 11 to 80 nodes must be mapped onto a 4x4 HyCUBE array. Column x=0 holds
-    the memory PEs (bank 0 on y in {0,1}, bank 1 on y in {2,3}); columns 1..3 hold ALU
-    PEs, each executing one operation per modulo cycle (0..II-1). The frozen router
-    (PathFinder, -m 3 --pins_mode 2) derives exact cycles when t=-1 and routes every
-    edge. You must NOT call the mapper, subprocess, or any external solver (strictly
-    forbidden by harness.FORBIDDEN and rejected with score 0).
-
-    INTERFACE (fixed)
-        def place(prob) -> {"ii": int, "pins": {node: (x, y, t)}, "note": str}
-    t = -1 means any cycle (PathFinder derives the phase). A node left out of pins is
-    decided by the mapper. prob carries dfg and arch paths, dims, bound, incumbent_ii,
-    place_timeout, workdir, nodes, ops.
-
-    HELPERS IN _lib (import _lib):
-      parse_dfg(path)  -> dict[int, {
-          'op': str, 'asap': int, 'alap': int, 'var': str|None,
-          'ins': [int], 'outs': [int],
-          'nextiter_outs': [int], 'rec_parents': [int]
-      }]
-      parse_arch(path) -> {
-          'xdim': int, 'ydim': int,
-          'mem': {(x,y)}, 'alu': {(x,y)},
-          'ops_alu': {op: lat}, 'ops_mem': {op: lat},
-          'bank_pes': {bank: [(x,y), ...]}, 'var_bank': {var: bank}
-      }
-      is_mem(op) -> bool
-      lat_of(arch, op, on_mem_pe) -> int
-      dist(a, b) -> int
-      topo(nodes) -> [int]
-      propagate_t(nodes, xy, ii, arch) -> {int: int}
-
-    FORBIDDEN (instant 0 score):
-      call_mapper, subprocess, popen, os.system, os.spawn, os.exec, cgra_xml_mapper,
-      ilp_mapper, map_and_sim, networkx, mrrg, ilp_router.
-      Never hardcode kernel names or lookup tables (rejected by audit).
-      Placement must be deterministic (fix any random.Random seed).
-
-    HOW YOU ARE SCORED
-    Per kernel, the gate is: routed at the requested ii, ii <= incumbent_ii, zero
-    simulation mismatches across all traces, and at least one pin honoured. Then
-
-        value = 0.85 * (honoured_pins / n_nodes) + 0.15 * 2 / (2 + t_prog + map_s)
-
-    Notice map_s (the router's runtime) is inside the time term: a cleaner, lower-
-    congestion placement both gets more pins honoured AND routes faster in PathFinder!
-    A pin with t=-1 is honoured whenever the node lands at (x, y). Dropping an
-    uncertain node can also rescue a kernel from a routing failure/assertion (which
-    otherwise scores 0.0 for the whole kernel).
-
-    DOMAIN INSIGHTS FROM MEASUREMENT
-    1. Memory bank constraint: memory ops must go to arch['bank_pes'][arch['var_bank'][n['var']]]
-       (respecting per-PE capacity <= ii).
-    2. Modulo-II phase-slot collision: placing two nodes on the same PE (x, y) whose
-       estimated arrival times collide modulo II (arr % ii) forces the router to detour
-       or stall/timeout. Tracking estimated arrival time (parent_t + lat + dist) and
-       avoiding (x, y, phase) collisions unlocks ~99% pin honouring in milliseconds.
-    3. Loop-carried recurrences (nextiter_outs / rec_parents) and zero-slack critical
-       paths (alap == asap) must stay compact (low Manhattan distance, often same PE
-       with distinct phases or adjacent PEs) so routing stays fast and avoids HyCUBE
-       register-port assertions.
-    4. Congestion & routing time: keeping edges short, spreading high-fanout nodes,
-       respecting rightward flow from x=0 memory PEs into x=1..3 ALU PEs, and avoiding
-       over-packed PEs reduces map_s (directly increasing the 0.15 time term) and
-       prevents rare routing assertions.
-    5. Selective unpinning vs full pinning: pinning ~100% of nodes gives max coverage
-       when it routes cleanly, whereas leaving 1-2 high-contention or ambiguous nodes
-       unpinned can prevent a catastrophic 0.0 failure on tight kernels.
-
-    GOAL
-    Beat the best static seed (0.8458, 12/13 gate) by achieving 13/13 gate, near-100%
-    pin coverage, and minimal routing time (map_s) with a fast, deterministic,
-    general-purpose static placement algorithm.
+  checkpoint_interval: 5
+  seed: 42
   island:
     num_islands: 2
-    island_size: 100
+    island_size: 40
     migration_interval: 5
     migration_size: 1
-    reset_interval: 15
-    reset_size: 1
-
+    migration_topology: ring
+    reset_interval: 0
+    reset_size: 0
   debug:
     enabled: false
     max_iterations: 2
@@ -115,9 +99,10 @@ infrastructure:
   env:
     type: local
     timeout: 2400
+    gpu_ids: null
+    gpu_num_each_run: 0
   monitor:
-    enabled: false
-    type: wandb
-    project: cgra-mapper-evo3
+    wandb:
+      enabled: false
   langfuse:
     enabled: false

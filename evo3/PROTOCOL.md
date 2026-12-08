@@ -318,3 +318,32 @@ kernels (earning 0.87–0.96 per kernel), whereas a zero-time static placement a
 **Unchanged.** `scoring.py` (`0.85 * cov + 0.15 * 2/(2 + t_prog + map_s)`),
 `split.py` (13 fit / 6 holdout), `runner.py` (`-m 3 --pins_mode 2`), `NTR = 40`,
 and §7 audit and single-holdout rules.
+
+## 12. Amendment (Run 5 — stratified split v2 & syntax-retry gate)
+
+Run 4 proved pure-static evolution works on `FIT_V1` (12/13, 0.8559) while
+exposing a structural size/II distribution shift between `FIT_V1` (11–39 nodes,
+II ∈ {4, 5}) and `HOLDOUT_V1` (36–80 nodes, II ∈ {6, 8, 9}).  Under `evo3.v2`:
+
+* **Stratified split (`evo3/split.py`, `SPLIT_VERSION = "stratified_v2"`)**:
+  the 19 available kernels are stratified across all four `(II, n_nodes)`
+  regimes while keeping the exact 13 fit / 6 holdout ratio:
+  - `FIT` (13): `trmm`, `sum`, `array_add`, `fir`, `conv2`, `mac`, `hpcg`,
+    `gemm_w1`, `microspeech_1`, `mac2`, `mults1`, `microspeech_4`, `gemm`
+    (11–50 nodes, II ∈ {4, 5, 6, 8, 9}).
+  - `HOLDOUT` (6): `array_cond`, `conv3`, `conv2d_2x2`, `conv2d_3x3`,
+    `gemm_w2`, `microspeech_3` (25–80 nodes, II ∈ {4, 6, 8, 9}).
+  `FIT_V1` and `HOLDOUT_V1` remain in `evo3/split.py` for traceability.
+  `HOLDOUT` is never evaluated until the single §7 audit run on the winning
+  Run 5 candidate.
+* **Docstring-safe forbidden check (`evo3/harness.py`)**: comments and
+  module/class/function docstrings are stripped before scanning `FORBIDDEN` so
+  prose like `"no subprocess calls"` does not falsely reject a clean candidate
+  (all executable code and runtime string literals remain scanned).
+* **Stable version stamp (`evo3/version.py`)**: `SCHEMA` bumped to `"evo3.v2"`
+  and `famou_data/` excluded from `_sha_tree(paths.HERE)` so archiving mutants
+  no longer invalidates the evaluation cache between iterations.
+* **Generation syntax gate (`famou-v2/famou/modules/generate/base.py`)**:
+  extracted Python code is verified with `compile()` in `post_process()`; a
+  truncated/malformed LLM response raises `RuntimeError` so `famou`'s built-in
+  3x retry handles it without burning an evolution iteration.

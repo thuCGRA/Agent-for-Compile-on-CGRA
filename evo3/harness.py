@@ -46,8 +46,36 @@ def _sha_bytes(b):
     return hashlib.sha256(b).hexdigest()[:16]
 
 
+def _strip_comments_and_docstrings(src_text):
+    """Remove comments and module/class/function docstrings; keep executable code & string literals."""
+    import ast, io, tokenize
+    try:
+        tree = ast.parse(src_text)
+    except SyntaxError:
+        return src_text
+    doc_spans = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if (node.body and isinstance(node.body[0], ast.Expr)
+                    and isinstance(node.body[0].value, ast.Constant)
+                    and isinstance(node.body[0].value.value, str)):
+                c = node.body[0].value
+                doc_spans.add((c.lineno, c.col_offset))
+    out = []
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(src_text).readline):
+            if tok.type == tokenize.COMMENT:
+                continue
+            if tok.type == tokenize.STRING and tok.start in doc_spans:
+                continue
+            out.append(tok.string)
+    except tokenize.TokenError:
+        return src_text
+    return " ".join(out)
+
+
 def forbidden_hits(src_text):
-    low = src_text.lower()
+    low = _strip_comments_and_docstrings(src_text).lower()
     return [w for w in FORBIDDEN if w in low]
 
 

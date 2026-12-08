@@ -15,7 +15,7 @@ import sys
 from . import paths
 
 # Bumped by hand whenever the pin format or the judged stage changes.
-SCHEMA = "evo3.v1"
+SCHEMA = "evo3.v2"
 
 
 def _sha_file(p, n=16):
@@ -32,7 +32,7 @@ def _sha_file(p, n=16):
 def _sha_tree(d):
     h = hashlib.sha256()
     for root, dirs, files in os.walk(d):
-        dirs[:] = sorted(x for x in dirs if x not in ("work", "__pycache__", "data"))
+        dirs[:] = sorted(x for x in dirs if x not in ("work", "__pycache__", "data", "famou_data"))
         for f in sorted(files):
             if not f.endswith(".py"):
                 continue

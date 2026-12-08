@@ -1,14 +1,31 @@
-"""Same fit/holdout partition as evo2, plus the budgets this track uses.
+"""Stratified fit/holdout partition (v2, PROTOCOL §12) and track budgets.
 
-The partition is unchanged on purpose: evo2 and evo3 must be comparable, and a
-different split would make the two tables incomparable.
+Run 4 exposed a structural size/II distribution shift in the original evo2/evo3
+v1 split: FIT_V1 contained only II in {4, 5} (11-39 nodes) while HOLDOUT_V1
+contained only II in {6, 8, 9} (36-80 nodes).  v2 stratifies the 19 available
+kernels across all four (II, size) strata so both fit (13 kernels, 11-50 nodes,
+II 4..9) and holdout (6 kernels, 25-80 nodes, II 4..9) span small and large
+DFGs.  v1 constants are kept below for traceability.
 """
 
-FIT = ("trmm", "sum", "array_add", "fir", "conv2", "mac", "hpcg", "array_cond",
-       "conv3", "mults2", "conv2d_2x2", "gemm_w1", "microspeech_1", "mac2")
+SPLIT_VERSION = "stratified_v2"
 
-HOLDOUT = ("mults1", "conv2d_3x3", "gemm", "microspeech_2", "microspeech_3",
-           "microspeech_4", "gemm_w2", "gemm_w3")
+# Original v1 split used in Runs 1-4 (preserved for historical reference).
+FIT_V1 = ("trmm", "sum", "array_add", "fir", "conv2", "mac", "hpcg", "array_cond",
+          "conv3", "mults2", "conv2d_2x2", "gemm_w1", "microspeech_1", "mac2")
+HOLDOUT_V1 = ("mults1", "conv2d_3x3", "gemm", "microspeech_2", "microspeech_3",
+              "microspeech_4", "gemm_w2", "gemm_w3")
+
+# Stratified v2 split (13 fit / 6 holdout after excluding UNAVAILABLE):
+#   Stratum A (II=4, 11-28 nodes): 8 fit / 2 holdout
+#   Stratum B (II=4-5, 26-39 nodes): 2 fit / 1 holdout
+#   Stratum C (II=6, 36-70 nodes): 1 fit / 1 holdout
+#   Stratum D (II=8-9, 49-80 nodes): 2 fit / 2 holdout
+FIT = ("trmm", "sum", "array_add", "fir", "conv2", "mac", "hpcg", "gemm_w1",
+       "microspeech_1", "mac2", "mults1", "microspeech_4", "gemm")
+
+HOLDOUT = ("array_cond", "conv3", "conv2d_2x2", "conv2d_3x3", "gemm_w2",
+           "microspeech_3")
 
 # Kernels this backend cannot be scored on, with the reason.  Excluded from both
 # splits rather than silently scored zero: the gate fails for every policy on
