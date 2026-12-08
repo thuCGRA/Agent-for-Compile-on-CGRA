@@ -8,9 +8,19 @@ The wall-clock seconds it spends are reported back and charged in the score.
 import argparse
 import importlib.util
 import json
+import os
 import sys
 import time
 import traceback
+
+# Candidates are evaluated from a copy outside the repo (famou stores each
+# program as programs/<sha>.py and runs a temp file), so the sibling helper they
+# import is not next to them.  Put the real seeds directory on the path, once,
+# instead of asking every candidate to guess where it lives.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _p in (os.path.join(_HERE, "seeds"), _HERE):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 
 def load_module(path, tag):
