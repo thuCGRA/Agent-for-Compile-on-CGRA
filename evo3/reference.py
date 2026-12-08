@@ -61,6 +61,8 @@ def run_pf(kernel, timeout=900.0):
         shutil.copy(os.path.join(paths.DATA, kernel, "arch.json"), d)
         x, y, _, _ = runner.dims_of(kernel)
         t0 = time.time()
+        # -m 0, because a pinned run does not escalate II: PathFinder's own
+        # search is what discovers that mac2 needs 5 and microspeech_1 needs 6.
         r = subprocess.run([paths.MAPPER, "-d", "dfg.xml", "-j", "arch.json",
                             "-x", str(x), "-y", str(y), "-i", "0",
                             "-t", "HyCUBE_4REG", "-m", "0"],
@@ -90,21 +92,33 @@ def replay(kernel, ii, pins):
     try:
         shutil.copy(os.path.join(paths.DATA, kernel, "dfg.xml"), d)
         shutil.copy(os.path.join(paths.DATA, kernel, "arch.json"), d)
-        with open(os.path.join(d, "pins.txt"), "w") as fh:
-            fh.write("# node x y t\n")
-            for n in sorted(pins):
-                fh.write("%d %d %d %d\n" % (n, pins[n][0], pins[n][1], pins[n][2]))
+        with open(os.path.join(d, "pins.json"), "w") as fh:
+            json.dump({"pins": [{"node": int(n), "x": int(pins[n][0]),
+                                 "y": int(pins[n][1]), "t": int(pins[n][2])}
+                                for n in sorted(pins)]}, fh)
         x, y, _, _ = runner.dims_of(kernel)
         t0 = time.time()
         r = subprocess.run([paths.MAPPER, "-d", "dfg.xml", "-j", "arch.json",
                             "-x", str(x), "-y", str(y), "-i", str(ii),
-                            "-t", "HyCUBE_4REG", "-m", "0",
-                            "--pins", "pins.txt", "--pins_mode", runner.MODE],
+                            "-t", "HyCUBE_4REG", "-m", "3",
+                            "--pins", "pins.json", "--pins_mode", "1",
+                            "--report", "rep.json"],
                            cwd=d, capture_output=True, text=True, timeout=600)
         secs = time.time() - t0
         log = (r.stdout or "") + (r.stderr or "")
         m = runner.RE_SUCCESS.search(log)
-        return {"ii": int(m.group(1)) if m else None, "s": round(secs, 3)}
+        honoured = 0
+        rp = os.path.join(d, "rep.json")
+        if os.path.isfile(rp):
+            try:
+                rep = json.load(open(rp))
+            except ValueError:
+                rep = {}
+            honoured = runner.honoured({int(n): tuple(pins[n]) for n in pins},
+                                       rep.get("placement"))
+        return {"ii": int(m.group(1)) if m else None, "s": round(secs, 3),
+                "honoured": honoured, "of": len(pins)}
+
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
@@ -173,7 +187,7 @@ if __name__ == "__main__":
         bad = [k for k, v in m["kernels"].items() if not v["replay_ok"]]
         print("\nwrote %s: %d kernels, anchor %.4f" % (paths.REFERENCE,
                                                        len(m["kernels"]),
-                                                       m["anchors"]["pathfinder"]))
+                                                       m["anchors"].get("pathfinder", "-")))
         if bad:
             print("REPLAY MISMATCH: %s" % bad)
         raise SystemExit(1 if bad else 0)

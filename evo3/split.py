@@ -10,6 +10,18 @@ FIT = ("trmm", "sum", "array_add", "fir", "conv2", "mac", "hpcg", "array_cond",
 HOLDOUT = ("mults1", "conv2d_3x3", "gemm", "microspeech_2", "microspeech_3",
            "microspeech_4", "gemm_w2", "gemm_w3")
 
+# Kernels this backend cannot be scored on, with the reason.  Excluded from both
+# splits rather than silently scored zero: the gate fails for every policy on
+# them, so keeping them would only dilute every candidate by the same amount.
+UNAVAILABLE = {
+    "microspeech_2": "PathFinder -m 0 fails to map in a clean directory (II 9, "
+                     "'Map Failed'), while the other build placed it at II 9 in 248 s",
+    "mults2": "PathFinder -m 0 needs 312 s in a clean directory, above MAP_TIMEOUT; "
+              "the 4.8 s seen earlier came from leftover artefacts in the data dir",
+    "gemm_w3": "routeInfo pins do not replay under --pins_mode 1, so the reference "
+               "placement for it is not trustworthy",
+}
+
 NTR = 40
 
 # Seconds a candidate program may spend placing one kernel.  Unlike evo2 this is
@@ -26,12 +38,14 @@ CONC = 1  # one kernel at a time: timing is part of the score, and
 
 def kernels(which="fit"):
     if which == "fit":
-        return list(FIT)
-    if which == "holdout":
-        return list(HOLDOUT)
-    if which == "all":
-        return list(FIT) + list(HOLDOUT)
-    raise ValueError("unknown split %r" % (which,))
+        ks = list(FIT)
+    elif which == "holdout":
+        ks = list(HOLDOUT)
+    elif which == "all":
+        ks = list(FIT) + list(HOLDOUT)
+    else:
+        raise ValueError("unknown split %r" % (which,))
+    return [k for k in ks if k not in UNAVAILABLE]
 
 
 def place_timeout(which="fit"):

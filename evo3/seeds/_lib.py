@@ -194,13 +194,15 @@ def call_mapper(prob, pins=None, ii=0, timeout=None):
         shutil.copy(prob["arch"], os.path.join(d, "arch.json"))
         cmd = [prob["mapper"], "-d", "dfg.xml", "-j", "arch.json",
                "-x", str(prob["dims"][0]), "-y", str(prob["dims"][1]),
-               "-i", str(ii), "-t", "HyCUBE_4REG", "-m", "0"]
+               "-i", str(ii), "-t", "HyCUBE_4REG", "-m", "3"]
+        plist = []
         if pins is not None:
-            with open(os.path.join(d, "pins.txt"), "w") as fh:
-                fh.write("# node x y t\n")
-                for n in sorted(pins):
-                    fh.write("%d %d %d %d\n" % (n, pins[n][0], pins[n][1], pins[n][2]))
-            cmd += ["--pins", "pins.txt", "--pins_mode", "7"]
+            plist = [{"node": int(n), "x": int(pins[n][0]), "y": int(pins[n][1]),
+                      "t": int(pins[n][2]) if pins[n][2] is not None else -1}
+                     for n in sorted(pins)]
+        with open(os.path.join(d, "pins.json"), "w") as fh:
+            json.dump({"pins": plist}, fh)
+        cmd += ["--pins", "pins.json", "--pins_mode", "2", "--report", "rep.json"]
         r = subprocess.run(cmd, cwd=d, capture_output=True, text=True,
                            timeout=timeout or prob.get("place_timeout", 60))
         log = (r.stdout or "") + (r.stderr or "")
@@ -209,13 +211,15 @@ def call_mapper(prob, pins=None, ii=0, timeout=None):
         m = re.search(r"Map Success with II = (\d+)", log)
         if m:
             ii_got = int(m.group(1))
-            for f in sorted(os.listdir(d)):
-                if "routeInfo" in f:
-                    for line in open(os.path.join(d, f), errors="replace"):
-                        mm = RE_MAP.search(line)
-                        if mm:
-                            got[int(mm.group(1))] = (int(mm.group(2)), int(mm.group(3)),
-                                                     int(mm.group(4)))
+        rep = {}
+        rp = os.path.join(d, "rep.json")
+        if os.path.isfile(rp):
+            try:
+                rep = json.load(open(rp))
+            except ValueError:
+                rep = {}
+        for q in rep.get("placement") or []:
+            got[int(q["node"])] = (int(q["x"]), int(q["y"]), int(q["t"]))
         return ii_got, got, log
     finally:
         import shutil

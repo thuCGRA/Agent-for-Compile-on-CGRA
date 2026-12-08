@@ -65,7 +65,7 @@ def geometry(nodes, arch, ii):
 def place(prob):
     nodes = _lib.parse_dfg(prob["dfg"])
     arch = _lib.parse_arch(prob["arch"])
-    ii = int(prob.get("bound") or 4)
+    ii = int(prob.get("incumbent_ii") or prob.get("bound") or 4)
 
     xy = geometry(nodes, arch, ii)
     if len(xy) == len(nodes):

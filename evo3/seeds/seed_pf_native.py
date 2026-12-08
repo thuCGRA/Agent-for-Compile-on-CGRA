@@ -30,7 +30,7 @@ def place(prob):
     """
     ii, pins, log = _lib.call_mapper(prob, timeout=prob.get("place_timeout", 60))
     if not pins or not ii:
-        return {"ii": prob.get("bound") or 4, "pins": {},
+        return {"ii": prob.get("incumbent_ii") or prob.get("bound") or 4, "pins": {},
                 "note": "pathfinder produced no placement"}
     return {"ii": ii, "pins": pins, "note": "pf-native (%d pins)" % len(pins)}
 

@@ -178,11 +178,23 @@ def evaluate(program_path, kernels=None, meta=None, ntr=None, use_cache=True,
                        note=(g.get("trace") or "")[-400:])
             records.append(rec)
             continue
-        from evo2 import pins as pio
+        valid = set(int(q) for q in p["nodes"])
         try:
-            rows = pio.normalise(g["pins"], nodes=p["nodes"])
+            pins = {}
+            for n, v in (g.get("pins") or {}).items():
+                n = int(n)
+                if n not in valid or v is None:
+                    continue
+                t = v[2] if len(v) > 2 else -1
+                pins[n] = (int(v[0]), int(v[1]), -1 if t is None else int(t))
         except Exception as exc:
             rec.update(stage="pins", error="%s: %s" % (type(exc).__name__, exc))
+            records.append(rec)
+            continue
+        rec["pins_total"] = len(pins)
+        rec["n_nodes"] = len(valid)
+        if not pins:
+            rec.update(stage="pins", error="policy pinned no node")
             records.append(rec)
             continue
         rec["ii"] = int(g.get("ii") or 0)
@@ -203,9 +215,8 @@ def evaluate(program_path, kernels=None, meta=None, ntr=None, use_cache=True,
                 continue
             except ValueError:
                 os.remove(cpath)
-        pins_path = os.path.join(wd, k, "pins.txt")
-        pio.write(pins_path, rows)
-        res = runner.map_and_sim(k, pins_path, rec["ii"], ntr=ntr,
+        res = runner.map_and_sim(k, pins, rec["ii"], ntr=ntr,
+                                 n_nodes=len(valid),
                                  timeout_map=split.MAP_TIMEOUT,
                                  timeout_sim=split.SIM_TIMEOUT,
                                  keep=(os.path.join(wd, k, "run") if keep_work else None))

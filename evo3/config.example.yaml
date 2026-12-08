@@ -8,122 +8,69 @@ experiment:
   seed: 20261207
 
   task_description: |
-    You are writing a *placement policy* for a CGRA compiler.  The router and
-    the judge are fixed: PathFinder, then the cycle-accurate HyCUBE simulator.
-    You cannot change them, and you cannot relax the pass gate.
+    You are evolving the placement half of a CGRA compiler.
 
-    ## What the pipeline does
+    CONTEXT
+    A DFG of 11 to 79 nodes must be mapped onto a 4x4 HyCUBE array. Column x=0 holds
+    the memory PEs (bank 0 on y in {0,1}, bank 1 on y in {2,3}); columns 1..3 hold ALU
+    PEs, each executing one operation per cycle. The mapper (PathFinder) does the
+    rest: it derives each node's cycle from data arrival times and routes every edge.
+    You are not asked to produce a placement. You are asked to produce a POLICY that
+    names the node positions it is confident about.
 
-    For each kernel the harness executes your `place(prob)` once, then calls:
+    INTERFACE (fixed)
+        def place(prob) -> {"ii": int, "pins": {node: (x, y, t)}, "note": str}
+    t = -1 means any cycle. A node left out of pins is decided by the mapper. prob
+    carries dfg and arch paths, bound, incumbent_ii, place_timeout, workdir, mapper,
+    python, ilp_mapper, nodes, ops. Helpers in _lib: parse_dfg, parse_arch, is_mem,
+    lat_of, dist, topo, propagate_t, call_mapper.
 
-        cgra_xml_mapper -d dfg.xml -j arch.json -x 4 -y 4 -i <your ii> -m 0 \
-                        --pins pins.txt --pins_mode 7
-        hycube_simulator -c <bitstream> -d <trace> -a <mem_alloc> -m 4096 ...
+    HOW YOU ARE SCORED
+    Per kernel the gate is: the mapper routed it at the requested II, that II equals
+    what PathFinder reaches alone (incumbent_ii), the simulation found zero
+    mismatches, and you pinned at least one node. Then
 
-    `--pins_mode 7` means: every node must be placed at exactly the (x, y, t)
-    your dict specifies, and every edge is routed by PathFinder's own
-    bidirectional router.  If the placement is unroutable, or the simulator
-    reports a single mismatch, the kernel scores zero.  There is no repair mode
-    and no fallback inside the harness: get the placement right or get nothing.
+        value = 0.85 * (honoured pins / total nodes) + 0.15 * 2 / (2 + your seconds)
 
-    ## What you return
+    A pin is honoured when that node ends up exactly at (x, y), and at cycle t if you
+    named one. Pins the mapper cannot honour are dropped: the kernel still routes, you
+    simply earn nothing for them. Landmarks measured on this scale:
 
-        {"ii": <int>, "pins": {<node id>: (<x>, <y>, <t>)}, "note": "<short>"}
+        pin nothing                                     0.00
+        one node out of 22, instantly                   0.19
+        memory nodes only, ~14% of the DFG              0.27
+        chain geometry, 17 of 20 on array_add           0.70
+        chain geometry, 9 of 11 on trmm, 0.3 s          0.87
+        PathFinder's own answer pinned back, 120 s      0.85
+        a policy that owns the whole placement in 20 ms 1.00
 
-    Every node in the DFG must appear exactly once.  `t` is the *phase*: it must
-    satisfy 0 <= t < ii.  Omit a node and the mapper reports "PINONLY: node N
-    has no pin" and fails.
+    So the game is: name as many nodes as you can and be right about them.
 
-    ## The hard part: the phase is PathFinder's output, not yours
+    WHAT IS KNOWN FROM MEASUREMENT
+    - A complete static placement is almost never routable as handed over. Pinning
+      all 22 nodes of mac to a compact geometry makes the mapper exceed its budget;
+      pinning 11 of them does the same. mac is the hard kernel.
+    - Pinning only the memory operations is always safe and honours about half of
+      them: the row is forced by the bank, the column and the cycle are not.
+    - Sparse pins are honoured far more often than dense ones. The mapper moves what
+      you do not name, but only within the freedom you leave it.
+    - PathFinder's II is the practical optimum: asking it for the ResMin II on
+      gemm_w1 or microspeech_1 fails outright. Do not chase II; use incumbent_ii and
+      win on coverage and time.
+    - Rows follow the bank assignment; a dependence chain likes to run along one row
+      with each parent one column to the left; a node that reads a value computed in
+      the same cycle must sit far enough away to hide the hop. HyCUBE also allows a
+      bypass, so the phase difference does not have to equal the hop count exactly --
+      but the mapper's estimate is what decides, and it is strict about it.
 
-    PathFinder's estimate asserts `latency % ii == PE->T` at every destination
-    port, and computes `latency` as the data's arrival time -- the accumulation
-    of operation latencies and hop counts along the path.  So a phase is only
-    accepted when it equals
+    BUDGET
+    place_timeout seconds per kernel (45 s on the fit split). Exceeding it scores 0
+    for that kernel. Calling a router other than this repository's PathFinder build is
+    rejected before scoring.
 
-        t[c] = ( t[p] + lat(p) + hops(p, c) ) mod ii
-
-    for the hops the router will actually take, which is at least the Manhattan
-    distance and can be more when ports are congested.  `seeds/_lib.py` provides
-    `propagate_t(nodes, xy, ii, arch)`, which applies this recurrence with the
-    Manhattan distance.  Two consequences:
-
-      * a placement whose nodes sit far apart has large hop counts, so the phase
-        you derive and the phase the router derives diverge, and the kernel dies
-        before reaching the simulator;
-      * a compact placement -- children next to their parents, one column per hop
-        -- is what makes the recurrence trustworthy.
-
-    The DFG's own `ASAP` field is *not* the phase: measured on 22 kernels,
-    `t - ASAP % ii` scatters over -3..+3.  Do not copy ASAP.
-
-    You may also consult the backend: `call_mapper(prob)` runs PathFinder once
-    with no pins and returns the placement it found (`call_mapper(prob, pins=…,
-    ii=…)` runs it with your pins and tells you whether they route).  That is
-    allowed and it is charged for -- `t_prog` includes every mapper call you
-    make.  Using it as a verifier and falling back when it refuses is a
-    legitimate strategy; using it as a lookup table is not (see Rules).
-
-    ## Scoring (per kernel)
-
-        gate:     routed AND mismatches == 0 AND matches > 0 AND ii <= ii_ref
-        ii_term   = 1.0 if ii < ii_ref else 0.5
-        time_term = TAU / (TAU + t_prog),  TAU = 2.0 seconds
-        value     = 0.5 * ii_term + 0.5 * time_term   if gate, else 0.0
-
-    `combined_score` is the mean over 14 fit kernels; `validity` is the fraction
-    that cleared the gate.  `t_prog` is the wall time of your program plus every
-    mapper call it makes, measured on this machine.
-
-    Calibration -- read your score off this, do not guess:
-
-        t_prog    same II    one II better
-        0.05 s      0.738        0.955
-        0.20 s      0.705        0.921
-        1.0  s      0.583        0.800
-        16   s      0.306        0.522
-
-    The time axis is absolute, not relative to PathFinder, because PathFinder's
-    own runtime turned out to depend on which directory it is run in (the same
-    kernel costs 9 s, 16 s or 635 s depending on leftover artefacts).  So the
-    instrument here is a stopwatch, and the question is simply how few seconds a
-    correct placement costs.
-
-    Consulting the backend is allowed and usually a mistake: on some kernels it
-    costs minutes and the budget is 45 s, and a kernel that times out scores
-    zero.  A policy that calls PathFinder everywhere scores about 0.3-0.7 and
-    loses at least one kernel to the timeout; a static policy that gets the
-    phases right scores about 0.7 while spending a tenth of a second.
-
-    II is the axis with real upside, but only where `ii_ref > bound`.  On the fit
-    split that is 3 kernels (`gemm_w1` 5->4, `microspeech_1` 6->4, `mac2` 5->4);
-    on the other 11 the incoming II is the bound, so time is the only axis.
-    Do not chase II=3: the loop-carried dependence forbids it.
-
-    ## What is available
-
-    `seeds/_lib.py` is importable from your file (add its directory to
-    `sys.path`, as the seeds do) and is frozen, not evolved.  It provides
-    `parse_dfg`, `parse_arch`, `lat_of`, `dist`, `topo`, `propagate_t`,
-    `is_mem`, `call_mapper`.
-
-    `prob` carries: `kernel`, `dfg`, `arch` (paths), `dims`, `bound` (lower bound
-    on II), `incumbent_ii` (the baseline II), `place_timeout` (60 s on fit,
-    enforced), `workdir`, `python`, `ilp_mapper`, `mapper`, `nodes`, `ops`.  It
-    does *not* carry the baseline's placement or its time.
-
-    ## Rules
-
-      * No MRRG, no CP-SAT routing, no hybrid router: the verdicts would stop
-        being comparable.  Invoking MRRG or shelling out to another router is
-        rejected outright.
-      * Never hard-code a kernel name, or ship a table of placements.  The policy
-        is scored on kernels you cannot see, and a lookup table is detected by
-        audit and discarded.
-      * Determinism: same input, same output.  Seed any randomness from the
-        kernel name, never from time or `id()`.
-      * Stay inside the 45 s placement budget: a timeout scores zero.
-
+    GOAL
+    Raise coverage. The best seed today pins only memory nodes. Find the structure the
+    mapper agrees with, and say only what you can defend.
   island:
     num_islands: 4
     island_size: 100

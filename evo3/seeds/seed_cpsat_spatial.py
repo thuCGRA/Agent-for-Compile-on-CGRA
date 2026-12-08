@@ -53,7 +53,7 @@ def _cpsat_spatial(prob, ii, seconds):
 def place(prob):
     nodes = _lib.parse_dfg(prob["dfg"])
     arch = _lib.parse_arch(prob["arch"])
-    bound = int(prob.get("bound") or 4)
+    bound = int(prob.get("incumbent_ii") or prob.get("bound") or 4)
 
     for ii in (bound, bound + 1):
         xy = _cpsat_spatial(prob, ii, 5.0)

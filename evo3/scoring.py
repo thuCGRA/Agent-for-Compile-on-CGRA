@@ -1,48 +1,71 @@
-"""The score: pass the gate first, then buy II, then buy time.
+"""The score: coverage of a policy's own placement, then speed.
+
+The track asks for a placement policy, not for a placement.  So the first
+question a score has to answer is "how much of the mapping did the policy
+actually own?" and only then "how fast was it".
 
 Per kernel, with ``ii_ref`` the II PathFinder reaches on its own::
 
-    gate  := routed at the requested ii AND ii <= ii_ref AND sim mismatches == 0
-    v_k   := 0                                   if the gate fails
-           := 0.5 * ii_term + 0.5 * time_term    otherwise
-    ii_term   = 1.0 if ii < ii_ref else 0.5
-    time_term = TAU / (TAU + t_prog)             (0.2 s -> 0.91, 2 s -> 0.50, 16 s -> 0.11)
+    gate  := the mapper routed it at the requested ii AND ii <= ii_ref
+             AND the simulation found zero mismatches AND the policy pinned
+             at least one node
+    cov   := pins_honoured / n_nodes        (0 when nothing was pinned)
+    v_k   := 0                              if the gate fails
+           := 0.85 * cov + 0.15 * time_term
+    time_term = TAU / (TAU + t_prog)        (TAU = 2 s)
 
-Why the time axis uses a fixed scale rather than PathFinder's own runtime.
+Why coverage and not "did it route".
 
-The first version scored ``2 * t_ref / (t_ref + t_prog)`` with ``t_ref`` measured
-from PathFinder.  That turned out to measure the filesystem: with the flags this
-pipeline uses, the mapper writes its artefacts next to the ``-d`` argument and
-picks them up again on the next invocation, so the same kernel costs 9 s in one
-directory, 16 s in another and 635 s in a third -- the same inputs, the same
-binary, three answers an order of magnitude apart.  A denominator like that makes
-every candidate's score depend on how long PathFinder happened to take while
-nobody was looking.
+Under the previous score a policy had to hand over the *whole* placement or
+nothing: one wrong pin and the mapper refused the kernel outright, so the signal
+was 14 fine / 13 fine / 0 and there was nothing to climb.  With partial pins the
+mapper finishes what the policy leaves open, so a half-right placement still
+routes and the score can say "you owned 11 of 22 nodes" -- a number that moves
+when a policy gets closer.
 
-So the time axis is calibrated in absolute seconds, and PathFinder's runtime is
-reported next to the score instead of inside it.  ``ii_ref`` stays: II is stable
-across runs and directories, and it is the quality claim.
+Coverage is measured over *all* nodes, not over the pinned ones, otherwise pinning
+one easy node and nothing else would score a perfect 1.0.  A policy that pins
+nothing scores 0, which is the honest reading: it contributed no placement.
 
-What this preserves from the original intent: "correct but slower than a static
-heuristic" is still worth less than "correct and fast", and solver time cannot be
-bought, because ``t_prog`` includes every second the program itself spends -- a
-program that burns a minute in CP-SAT to shave a millisecond off the router
-loses.  What it gives up: the score no longer says "faster than PathFinder"; the
-results table says that, per kernel, with the caveat attached.
+Why speed is worth only 0.15.
+
+Because a consulting policy can always buy coverage with a mapper call: pin
+PathFinder's own answer and every pin is honoured, at ~120 s.  That must not beat
+a policy that gets the geometry right on its own and finishes in milliseconds.
+At 0.15 the ordering comes out as intended::
+
+    own placement, 85% covered, 20 ms   -> 0.85*0.85 + 0.15*0.99  = 0.87
+    PathFinder's answer repinned, 120 s -> 0.85*1.00 + 0.15*0.02  = 0.85
+    pin one node, 20 ms                 -> 0.85*0.05 + 0.15*0.99  = 0.19
+    pin nothing                         -> 0.00
+
+``t_prog`` includes every second the candidate itself spends, so solver time
+cannot be bought: a policy that burns a minute in CP-SAT to save a millisecond
+loses.
+
+Why the time axis uses a fixed scale rather than PathFinder's own runtime: the
+mapper writes its artefacts next to ``-d`` and reads them back, so its runtime
+measures the filesystem -- the same inputs cost 9 s, 16 s and 635 s in three
+directories.  ``ii_ref`` is stable across runs and directories and stays in the
+gate.
 """
 
 from . import split
 
-TAU = 2.0                # seconds; the midpoint of the time axis
-PASS_ONLY = 0.5          # ii_term when the placement is no better than PathFinder
+TAU = 2.0            # seconds; the midpoint of the time axis
+W_COVER = 0.85       # how much of the placement the policy owned
+W_TIME = 0.15        # tie-break between policies that own the same amount
 
 
-def gate(ok, ii, ii_ref):
-    return bool(ok) and ii > 0 and ii <= ii_ref
+def gate(ok, ii, ii_ref, honoured=1):
+    return bool(ok) and ii > 0 and ii <= ii_ref and int(honoured or 0) > 0
 
 
-def ii_term(ii, ii_ref):
-    return 1.0 if ii < ii_ref else PASS_ONLY
+def coverage(rec):
+    n = float(rec.get("n_nodes") or 0)
+    if n <= 0:
+        return 0.0
+    return max(0.0, min(1.0, float(rec.get("pins_honoured") or 0) / n))
 
 
 def time_term(t_prog, tau=None):
@@ -54,24 +77,30 @@ def time_term(t_prog, tau=None):
 def kernel_value(rec, ref, tau=None):
     r = ref[rec["kernel"]]
     ii = int(rec.get("ii") or 0)
-    if not gate(bool(rec.get("ok")), ii, int(r["ii_ref"])):
+    cov = coverage(rec)
+    hon = int(rec.get("pins_honoured") or 0)
+    if not gate(bool(rec.get("ok")), ii, int(r["ii_ref"]), hon):
         return 0.0
     t_prog = float(rec.get("t_prog") or 0.0) + float(rec.get("map_s") or 0.0)
-    return 0.5 * ii_term(ii, int(r["ii_ref"])) + 0.5 * time_term(t_prog, tau)
+    return W_COVER * cov + W_TIME * time_term(t_prog, tau)
 
 
 def summarise(records, ref, kernels=None):
     kernels = kernels or [r["kernel"] for r in records]
     vals = []
-    ok_n = passed = better = 0
+    ok_n = passed = better = hon = tot = nodes = 0
     for r in records:
         v = kernel_value(r, ref)
         r["value"] = round(v, 6)
+        r["coverage"] = round(coverage(r), 4)
         vals.append(v)
-        if r.get("ok") and int(r.get("ii") or 0) <= int(ref[r["kernel"]]["ii_ref"]):
-            passed += 1
+        hon += int(r.get("pins_honoured") or 0)
+        tot += int(r.get("pins_total") or 0)
+        nodes += int(r.get("n_nodes") or 0)
         if r.get("ok"):
             ok_n += 1
+            if int(r.get("ii") or 0) <= int(ref[r["kernel"]]["ii_ref"]):
+                passed += 1
             if int(r.get("ii") or 0) < int(ref[r["kernel"]]["ii_ref"]):
                 better += 1
     n = len(vals) or 1
@@ -84,6 +113,10 @@ def summarise(records, ref, kernels=None):
             "kernels_passing_gate": passed,
             "kernels_ii_improved": better,
             "ii_sum": sum(int(r.get("ii") or 0) for r in records if r.get("ok")),
+            "pins_honoured": hon,
+            "pins_total": tot,
+            "nodes_total": nodes,
+            "coverage": round(hon / float(nodes), 4) if nodes else 0.0,
             "t_prog_s": round(sum(float(r.get("t_prog") or 0.0) for r in records), 2),
             "map_s": round(sum(float(r.get("map_s") or 0.0) for r in records), 2),
         },
@@ -91,12 +124,15 @@ def summarise(records, ref, kernels=None):
 
 
 def anchors(ref, kernels=None):
-    """Landmarks on the new scale, so a score can be read without a table."""
+    """Landmarks on this scale, so a number can be read without a table."""
     kernels = kernels or split.kernels("fit")
     out = {}
-    for name, t_prog in (("static_50ms", 0.05), ("static_200ms", 0.2),
-                         ("static_1s", 1.0), ("consult_pf_16s", 16.0)):
-        out[name] = round(0.5 * PASS_ONLY + 0.5 * time_term(t_prog), 4)
-    out["ii_one_better_static"] = round(0.5 * 1.0 + 0.5 * time_term(0.2), 4)
+    for name, cov, t in (("pins_nothing", 0.0, 0.02),
+                         ("one_node_of_22", 1.0 / 22.0, 0.02),
+                         ("geometry_85pct_20ms", 0.85, 0.02),
+                         ("geometry_85pct_2s", 0.85, 2.0),
+                         ("pf_answer_repinned_120s", 1.0, 120.0),
+                         ("perfect_static_20ms", 1.0, 0.02)):
+        out[name] = round(W_COVER * cov + W_TIME * time_term(t), 4)
     out["kernels"] = len(kernels)
     return out

@@ -12,7 +12,7 @@ ROOT = os.path.dirname(HERE)
 
 DATA = os.environ.get("EVO3_DATA", os.path.join(ROOT, "evo2", "data"))
 WORK = os.environ.get("EVO3_WORK", os.path.join(HERE, "work"))
-BINS = os.environ.get("EVO3_BINS", os.path.join(ROOT, "runs", "casefix", "bin_split"))
+BINS = os.environ.get("EVO3_BINS", os.path.join(ROOT, "out"))
 MAPPER = os.path.join(BINS, "cgra_xml_mapper")
 SIM = os.path.join(BINS, "hycube_simulator")
 PY = os.environ.get("EVO3_PY", os.path.join(ROOT, ".venv", "bin", "python"))

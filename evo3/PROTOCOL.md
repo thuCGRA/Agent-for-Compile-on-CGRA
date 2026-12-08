@@ -232,3 +232,62 @@ about asking well — but it does mean a run that merely learns "stop consulting
 the backend" and nothing else will show a large score rise for a weak reason. The
 report must separate those two effects: the per-kernel table shows which kernels
 route, so a score rise with no new routed kernel is not a placement result.
+## 10. Amendment: partial pins, and coverage as the objective
+
+**What changed and why.** Run 1 (`RESULTS.md`) produced +0.0007 over six
+iterations. The cause was the interface, not the search: with every node pinned
+(`--pins_mode 7`) a placement is either exactly routable or worth nothing, so the
+per-kernel signal was 14 / 13 / 12 / 0 and carried no gradient. Three measurements
+settled it:
+
+* A static geometry that is not PathFinder's own is refused on nearly every
+  kernel, while PathFinder's own placement replayed is accepted on 22 of 22.
+* The bound II is `ResMin`, which ignores routing: `gemm_w1 -i 4` fails and then
+  succeeds at 5; `microspeech_1 -i 4` never routes. The II axis is closed.
+* Partial pinning behaves usefully. With `-m 3 --pins_mode 2` the mapper restricts
+  the nodes named, finishes the rest, and drops pins it cannot honour: six memory
+  pins on mac give three honoured and the kernel still routes at II=4, while a
+  chain geometry gets 9 of 11 on trmm and 17 of 20 on array_add.
+
+**The interface a policy is judged under from this amendment on.**
+
+* Backend: this repository's `out/cgra_xml_mapper`, `-m 3 --pins_mode 2
+  --report`. No other router (unchanged rule, different binary: the earlier
+  `runs/casefix/bin_split` had no `--report` and a different `--pins_mode`
+  dialect, so its verdicts are not comparable with these).
+* A policy returns `{node: (x, y, t)}` with `t = -1` for "any cycle". Any subset
+  is legal, including the empty set, which scores 0.
+* A pin is honoured when the final placement has that node at (x, y), and at cycle
+  t when one was named. It is computed from the reported placement, never from the
+  mapper's `pins_applied` counter, which counts at restrict time and does not
+  survive backtracking.
+* A pinned run does not escalate II (by design: a pin was computed for one II), so
+  a policy that names an II the mapper cannot reach at those pins fails the gate.
+
+**The score.**
+
+    gate := routed at the requested ii AND ii <= ii_ref AND mismatches == 0
+            AND at least one pin was honoured
+    cov  := honoured / n_nodes            (all nodes, not the pinned ones)
+    v_k  := 0.85 * cov + 0.15 * TAU/(TAU + t_prog),   TAU = 2 s
+
+Coverage is over all nodes on purpose: measured over the pinned ones, naming a
+single easy node would score 1.0. The ordering the weights produce:
+
+| policy | cov | seconds | value |
+|---|---|---|---|
+| pins nothing | 0 | - | 0.00 |
+| one node of 22 | 0.05 | 0.02 | 0.19 |
+| memory nodes only | 0.14 | 0.02 | 0.27 |
+| chain geometry, array_add | 0.85 | 0.02 | 0.87 |
+| PathFinder's answer repinned | 1.00 | 120 | 0.85 |
+| owns the whole placement | 1.00 | 0.02 | 1.00 |
+
+The last pair is the point of the weighting: owning the placement beats buying it,
+but only just, so buying it stays worthwhile while a policy has nothing better.
+`t_prog` includes everything the policy itself spends, so solver time cannot be
+purchased.
+
+**What does not change.** The fit/holdout split, `NTR = 40`, the single holdout
+evaluation, the forbidden-router rule, the freedom of a policy's internals, and
+the requirement that the fit row appears next to the seed rows.
