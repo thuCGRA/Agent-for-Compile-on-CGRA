@@ -83,3 +83,56 @@ not). Then:
 It is ~20 lines in `PinnedMapper::restrictDestinations` and a new mode number,
 plus a protocol amendment because it changes the interface a policy is judged
 under. That is the next run, not this one.
+## Run 2 — partial pins, coverage as the objective (2026-12-08 09:56)
+
+`cgra_mapper_evo3_pathfinder_20261208_095602_f4e4`: 4 islands, 4 workers, 6
+iterations, 24 programs, ~4 minutes of search, fit split (13 kernels after three
+were excluded for backend reasons, see `split.UNAVAILABLE`).
+
+The ladder exists now. Every score below is reproducible from the per-kernel
+table, and the four seeds span it:
+
+| score | program | coverage | honoured/nodes | gate |
+|---|---|---|---|---|
+| **0.8347** | `init_3_island_3` (seed: ask PathFinder) | 0.9185 | 293/319 | 12/13 |
+| 0.8346 | `init_2_island_2` (seed: ask + probe) | 0.9185 | 293/319 | 12/13 |
+| 0.5874 | `init_1_island_1` (seed: chain geometry) | 0.7022 | 224/319 | 10/13 |
+| 0.2642 | `2_1_1_202612080957` (mutant) | 0.2508 | 80/319 | 10/13 |
+| 0.2289 | `3_2_1_202612080957` (mutant) | 0.2132 | 68/319 | 12/13 |
+| 0.1358 | `init_island_0` (seed: memory nodes only) | 0.1191 | 38/319 | 10/13 |
+| 0.0000 | four mutants | 0 | 0 | 0 |
+
+No mutant beat the best seed, and none came close to the chain seed's 0.5874.
+
+**What the mutants did.** Two produced a weak static geometry (25% and 21%
+coverage). Four returned *no pins at all* for any kernel, which the harness now
+records as `policy pinned no node` rather than scoring it as a silent zero. None
+kept the mapper consultation that makes the top seeds score, and so none could
+hold the kernels they could not place.
+
+**What this says.** The measurement problem is solved — a policy is now credited
+per node, the seed scores are 0.14 / 0.59 / 0.83 / 0.83 instead of 14/13/12/0, and
+a change that moves a placement closer to the mapper's own shows up as a number.
+What is *not* solved is the search: six iterations of one mutation per island is
+not enough to climb from "memory nodes only" to "the mapper's own placement", and
+the model's edits reliably strip the consultation that gets it there.
+
+The ceiling is also visible: even PathFinder's own answer, pinned back and routed
+by itself, honours 293 of 319 nodes (mac2 asserts under strict replay), so
+coverage 1.0 is not attainable on this backend. The reachable band is roughly
+0.14 to 0.92.
+
+**Next, if the track continues.** Two changes with evidence behind them:
+
+1. **A hybrid seed.** Consult PathFinder only for the kernels whose native II is
+   above the bound (gemm_w1, microspeech_1, mac2 — the three where a static
+   geometry failed outright) and place the other ten statically. That is a policy
+   the score can reward and a mutant can improve on, and it is the shape the
+   mutants keep failing to find on their own.
+2. **More iterations, not more islands.** Each rollout costs ~100 s and the four
+   islands are exploring the same "drop the consultation" failure mode; 12
+   iterations on two islands buys twice the lineage for the same wall clock.
+
+What should not be repeated: raising the iteration count while the seed set is
+unchanged. Run 1 and run 2 both spent their budget rediscovering that the model,
+left alone, writes a simpler policy than the seed it started from.
