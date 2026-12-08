@@ -219,3 +219,99 @@ with `_lib.parse_dfg` fixed to parse `<BasePointerName>` into `n["var"]`), or
 (b) raise `W_TIME` / tighten `TAU` (e.g. `TAU=0.2 s` or charge consultation
 calls explicitly) so a fast static placement at 80% coverage beats a 2 s
 PathFinder replay.
+
+## Run 4 — Route 1: pure static placement (`call_mapper` forbidden), 2 islands x 15 iterations (2026-12-08 13:37 UTC)
+
+`cgra_mapper_evo3_static_20261208_133703_1c74` (commit `c6231d7`, PROTOCOL §11):
+2 islands, 2 workers, 15 iterations, 19 archived programs (4 static seeds + 15
+mutants), ~68 min wall clock, fit split (13 kernels).
+
+Setup changes from Run 3 (Route 1):
+- Added `call_mapper`, `subprocess`, `cgra_xml_mapper`, `ilp_mapper`,
+  `os.spawn`, `os.exec`, `map_and_sim` to `harness.FORBIDDEN` (zero consultation
+  permitted); folded `stamp` into the `place_` cache key.
+- Fixed `_lib.parse_dfg` to extract `<BasePointerName>` (`var`), `ALAP` (`alap`),
+  `nextiter="1"` (`nextiter_outs`), and `<RecParents>` (`rec_parents`).
+- Built two new deterministic pure-static seeds alongside `seed_pin_mem` (0.3056)
+  and `seed_pin_chain` (0.6231): `seed_static_balanced` (phase-clash-aware
+  topological constructive placer, **0.8456**, 12/13 gate) and `seed_static_sa`
+  (pure-Python SA minimizing weighted Manhattan wirelength + capacity + bank,
+  **0.7761**, 11/13 gate). Island 0: `seed_static_balanced` + `seed_pin_mem`;
+  Island 1: `seed_static_sa` + `seed_pin_chain`.
+
+### Fit table
+
+| score | valid | program | parent | coverage | honoured/nodes | gate | t_prog | map_s |
+|---|---|---|---|---|---|---|---|---|
+| **0.8559** | 0.923 | `12_1_2_202612081432` | `10_1_1` (`seed_static_sa` lineage) | 0.8777 | 280/319 | 12/13 | 0.05 s | 145.5 s |
+| 0.8456 | 0.923 | `init_island_0` (`seed_static_balanced`) | — | 0.9185 | 293/319 | 12/13 | 0.02 s | 51.9 s |
+| 0.7804 | 0.846 | `10_1_1_202612081422` | `init_1` (`seed_static_sa`) | 0.7962 | 254/319 | 11/13 | 0.04 s | 148.5 s |
+| 0.7761 | 0.846 | `init_1_island_1` (`seed_static_sa`) | — | 0.7962 | 254/319 | 11/13 | 0.08 s | 270.7 s |
+| 0.7103 | 0.769 | `1_0_1_202612081346` | `init_0` | 0.8025 | 256/319 | 10/13 | 0.02 s | 32.6 s |
+| 0.7072 | 0.769 | `9_0_1_202612081415` | `init_0` | 0.9248 | 295/319 | 10/13 | 0.04 s | 155.2 s |
+| 0.7016 | 0.769 | `2_1_1_202612081347` | `init_1` | 0.7774 | 248/319 | 10/13 | 0.34 s | 144.6 s |
+| 0.6449 | 0.692 | `8_1_1_202612081416` | `init_1` | 0.6364 | 203/319 | 9/13 | 0.02 s | 36.5 s |
+| 0.6413 | 0.692 | `5_0_1_202612081405` | `init_0` | 0.7555 | 241/319 | 9/13 | 0.03 s | 383.6 s |
+| 0.6231 | 0.692 | `init_3_island_1` (`seed_pin_chain`) | — | 0.7179 | 229/319 | 9/13 | 0.01 s | 278.3 s |
+| 0.5741 | 0.615 | `3_0_1_202612081351` | `init_0` | 0.7367 | 235/319 | 8/13 | 0.03 s | 150.3 s |
+| 0.4828 | 0.538 | `6_1_1_202612081358` | `init_1` | 0.6176 | 197/319 | 7/13 | 0.55 s | 277.6 s |
+| 0.3056 | 0.923 | `init_2_island_0` (`seed_pin_mem`) | — | 0.2947 | 94/319 | 12/13 | 0.01 s | 33.7 s |
+| 0.0000 | 0.000 | 6 syntax-error mutants (`4_1_1`, `7_0_1`, `11_0_1`, `13_0_1`, `14_1_3`, `15_0_1`) | — | 0.0000 | 0/0 | 0/13 | 0.00 s | 0.0 s |
+
+### Audit & Holdout (§7)
+
+* **Audit (`12_1_2_202612081432`)**: `forbidden_hits = []`; zero hardcoded kernel
+  names or lookup tables (`sum` appears only as the English word "weighted sum"
+  in the docstring); determinism verified bit-identically on `trmm` (11/11) and
+  `array_add` (20/20); full fit `--no-cache` reproduced **0.8573** (12/13 gate,
+  `t_prog=0.1 s`, `map=144.6 s`; all 12 passing kernels routed+simulated in
+  0.39–7.35 s each with 280/282 = 99.3% pin honouring; only `mac2` timed out at
+  120 s).
+* **Holdout (evaluated once on `12_1_2_202612081432`, `--no-cache`)**:
+  **0.1344**, validity 0.167 (**1/6 gate**, `t_prog=0.07 s`, `map=96.9 s`):
+  - `gemm` (49 nodes, II=9): **OK**, 45/49 pins honoured, `map=9.72 s`, `v=0.8062`.
+  - `mults1` (36 nodes, II=6): **FAIL (sim)** — routed cleanly in 7.78 s with
+    34/36 pins honoured, then simulator aborted with
+    `Assertion !(I1isvalid && I2isvalid) failed`.
+  - `conv2d_3x3` (70 nodes, II=6): **FAIL (sim)** — routed cleanly in 31.47 s
+    with 70/70 pins honoured, then simulator aborted with
+    `Assertion !(I1isvalid && I2isvalid) failed`.
+  - `microspeech_3` (80 nodes, II=9): **FAIL (route)** — `route estimation failed` (16.9 s).
+  - `microspeech_4` (50 nodes, II=8): **FAIL (route)** — `no mapping at II=8` (3.0 s).
+  - `gemm_w2` (58 nodes, II=8): **FAIL (route)** — `route estimation failed` (28.0 s).
+
+### Analysis: genuine static discovery on fit, and a structural fit-vs-holdout gap
+
+1. **Genuine pure-static algorithmic evolution succeeded on fit.** Starting from
+   `seed_static_sa` (0.7761), Island 1 evolved a two-step lineage
+   (`seed_static_sa -> 10_1_1 (0.7804) -> 12_1_2 (0.8559)`) that beat all four
+   handcrafted seeds, including `seed_static_balanced` (0.8456), with **0.05 s**
+   total placement time and zero mapper consultation. Specifically, `12_1_2`
+   combined: (a) architecture op-support filtering (`ops_alu`/`ops_mem`),
+   (b) soft occupancy headroom (`soft = ii - 1`), (c) a loop-carried recurrence
+   Manhattan budget (`dist <= ii - lat`, 25x excess penalty), (d) rightward
+   ASAP dataflow bias + phase-aware greedy construction, (e) two-neighborhood
+   deterministic hill-climbing (single-node relocation + adjacent-pair swaps),
+   and (f) counter-based `(x, y, asap % ii)` phase-collision repair. This
+   rescued `hpcg` (which crashed `seed_static_balanced`) while holding 99.3% pin
+   honouring across all 12 passing kernels.
+2. **Why holdout dropped to 1/6 (two distinct mechanisms).**
+   - **Distribution shift in DFG size & II**: the fit split is entirely
+     `II ∈ {4, 5}` with 11–39 nodes, whereas holdout is `II ∈ {6, 8, 9}` with
+     36–80 nodes. Pinning ~100% of nodes works well at low II / low node count,
+     but on dense 50–80 node holdout graphs (`microspeech_3`, `microspeech_4`,
+     `gemm_w2`) full spatial pinning over-constrains PathFinder and causes
+     `route estimation failed` / `no mapping`. Selective/partial pinning (leaving
+     high-congestion or non-critical nodes unpinned as `n_nodes` grows) is never
+     incentivized by the fit split alone because fit kernels are small enough to
+     route at ~100% pinning.
+   - **Mapper/simulator soundness bug under `t = -1` pins**: on `mults1` and
+     `conv2d_3x3`, `12_1_2`'s static placement actually routed fast (7.8 s and
+     31.5 s) with 94%–100% honoured pins, yet `hycube_simulator` hit
+     `Assertion !(I1isvalid && I2isvalid)` (dual-valid ALU input port conflict
+     in the generated bitstream). Fixing or avoiding that hazard requires either
+     patching the mapper's bitstream/schedule validation or constraining
+     same-PE fan-in timing.
+3. **LLM mutation yield note.** 6/15 mutants in Run 4 failed immediately with
+   Python `SyntaxError` (e.g., Unicode minus `U+2212`, malformed edit fragments),
+   accounting for all zero-score entries; zero mutants attempted forbidden APIs.
