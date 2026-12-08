@@ -168,3 +168,67 @@ probe kernels, and a 10 s solver call per kernel costs more than it can recover.
    conda GCC 7.5 toolchain are frozen in `toolchain/`, and `version.stamp()`
    includes the binary hash, but a rebuild from a different directory yields a
    different hash and a fresh cache.
+---
+
+## 9. Amendment, 2026-12-08: the time axis no longer uses PathFinder's runtime
+
+Recorded after seeing the first numbers, and before the first evolution run.
+
+**What went wrong.** §4 scored time as `2 * t_ref / (t_ref + t_prog)` with `t_ref`
+measured from PathFinder-native. That assumes `t_ref` is a property of the
+kernel. It is not. With the flags this pipeline uses, the mapper writes its
+artefacts next to the `-d` argument and reads them back on the next invocation,
+so the same kernel, the same binary and the same inputs cost:
+
+| invocation | II | lat | elapsed |
+|---|---|---|---|
+| absolute `-d`, artefacts already present in that directory | 5 | 15 | 9.4 s |
+| absolute `-d`, clean directory | 5 | 16 | 16.0 s |
+| relative `-d dfg.xml` in a fresh temp dir | 5 | 13 | 635.7 s |
+| the same, repeated | 5 | 13 | 634.8 s |
+
+Deterministic per directory, an order of magnitude apart between directories,
+and the routes differ (`lat` 13 vs 15 vs 16), so this is not measurement noise —
+it is the tool's behaviour depending on the state of its output directory. The
+reference table in §5 was produced under four-way parallelism in a temp-dir form,
+which is why `mac2` reads 636 s there while the same kernel completes in 9–16 s
+elsewhere. A score divided by that number measures the filesystem.
+
+**What changed.** `time_term = TAU / (TAU + t_prog)` with `TAU = 2.0 s`, an
+absolute stopwatch, and PathFinder's runtime is reported beside the score rather
+than inside it. `ii_ref` is unchanged: II is stable across directories and runs.
+
+New landmarks (fit split, per kernel):
+
+| t_prog | same II | one II better |
+|---|---|---|
+| 0.05 s | 0.738 | 0.955 |
+| 0.20 s | 0.705 | 0.921 |
+| 1.0 s | 0.583 | 0.800 |
+| 16 s | 0.306 | 0.522 |
+
+**Measured seed anchors under the new scale** (fit, all 14 kernels):
+
+| seed | combined | validity | note |
+|---|---|---|---|
+| `seed_pf_native` | 0.4094 | 0.929 | 126 s of mapper calls; `mac2` times out at 45 s |
+| `seed_verify` | 0.4099 | 0.929 | same, plus one rejected probe per kernel |
+| `seed_column_t` | 0.4063 | 0.929 | same |
+
+So the seeds now sit at 0.41, and the 0.70–0.74 band belongs to a *static* policy
+that gets phases right. That gap is the thing the run has to close, and it is a
+much sharper question than the old scale asked.
+
+**Unchanged.** Gate, split, II reference, NTR, cache key, 45 s placement budget
+(lowered from 60 s so a rejected consultation is bounded), decision rules, and
+the rule that the holdout is evaluated once.
+
+**One consequence worth stating plainly.** Consulting the backend is now
+expensive by construction: the placement budget is 45 s, and `gemm_w1`,
+`microspeech_1` and `mac2` each burn tens of seconds if a policy calls
+PathFinder there. Any policy that calls it on all 14 kernels scores ~0.41
+regardless of quality. That is intended — the track is about placing well, not
+about asking well — but it does mean a run that merely learns "stop consulting
+the backend" and nothing else will show a large score rise for a weak reason. The
+report must separate those two effects: the per-kernel table shows which kernels
+route, so a score rise with no new routed kernel is not a placement result.

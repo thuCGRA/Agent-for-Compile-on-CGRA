@@ -1,29 +1,40 @@
 """The score: pass the gate first, then buy II, then buy time.
 
-Per kernel, with ``ii_ref`` the II PathFinder reaches on its own and ``t_ref``
-the seconds it spends placing and routing::
+Per kernel, with ``ii_ref`` the II PathFinder reaches on its own::
 
     gate  := routed at the requested ii AND ii <= ii_ref AND sim mismatches == 0
     v_k   := 0                                   if the gate fails
            := 0.5 * ii_term + 0.5 * time_term    otherwise
-    ii_term   = 1.0 if ii < ii_ref else 0.5      (the gate forbids ii > ii_ref)
-    time_term = 2 * t_ref / (t_ref + t_prog)     (equal 1.0, 3x faster 1.5, 3x slower 0.5)
+    ii_term   = 1.0 if ii < ii_ref else 0.5
+    time_term = TAU / (TAU + t_prog)             (0.2 s -> 0.91, 2 s -> 0.50, 16 s -> 0.11)
 
-Two things this fixes relative to evo2.  First, "correct but slower than
-PathFinder" is no longer worth 0.4: this track exists to find the same
-correctness faster, so a slow correct placement must not look like progress.
-Second, the score cannot be bought with solver time, because ``t_prog`` includes
-the seconds the program itself spent -- a program that burns a minute in CP-SAT
-to shave a millisecond off the router loses.
+Why the time axis uses a fixed scale rather than PathFinder's own runtime.
 
-Reproduction of PathFinder itself scores 0.75 by construction (ii == ii_ref,
-t_prog == t_ref), so 0.75 is the number every candidate has to beat.
+The first version scored ``2 * t_ref / (t_ref + t_prog)`` with ``t_ref`` measured
+from PathFinder.  That turned out to measure the filesystem: with the flags this
+pipeline uses, the mapper writes its artefacts next to the ``-d`` argument and
+picks them up again on the next invocation, so the same kernel costs 9 s in one
+directory, 16 s in another and 635 s in a third -- the same inputs, the same
+binary, three answers an order of magnitude apart.  A denominator like that makes
+every candidate's score depend on how long PathFinder happened to take while
+nobody was looking.
+
+So the time axis is calibrated in absolute seconds, and PathFinder's runtime is
+reported next to the score instead of inside it.  ``ii_ref`` stays: II is stable
+across runs and directories, and it is the quality claim.
+
+What this preserves from the original intent: "correct but slower than a static
+heuristic" is still worth less than "correct and fast", and solver time cannot be
+bought, because ``t_prog`` includes every second the program itself spends -- a
+program that burns a minute in CP-SAT to shave a millisecond off the router
+loses.  What it gives up: the score no longer says "faster than PathFinder"; the
+results table says that, per kernel, with the caveat attached.
 """
 
 from . import split
 
+TAU = 2.0                # seconds; the midpoint of the time axis
 PASS_ONLY = 0.5          # ii_term when the placement is no better than PathFinder
-EQUAL_TIME = 1.0         # time_term when t_prog == t_ref
 
 
 def gate(ok, ii, ii_ref):
@@ -34,19 +45,19 @@ def ii_term(ii, ii_ref):
     return 1.0 if ii < ii_ref else PASS_ONLY
 
 
-def time_term(t_prog, t_ref, floor=1e-3):
-    t_ref = max(float(t_ref), floor)
-    t_prog = max(float(t_prog), floor)
-    return 2.0 * t_ref / (t_ref + t_prog)
+def time_term(t_prog, tau=None):
+    tau = TAU if tau is None else float(tau)
+    t_prog = max(float(t_prog), 1e-3)
+    return tau / (tau + t_prog)
 
 
-def kernel_value(rec, ref, floor=1e-3):
+def kernel_value(rec, ref, tau=None):
     r = ref[rec["kernel"]]
     ii = int(rec.get("ii") or 0)
     if not gate(bool(rec.get("ok")), ii, int(r["ii_ref"])):
         return 0.0
     t_prog = float(rec.get("t_prog") or 0.0) + float(rec.get("map_s") or 0.0)
-    return 0.5 * ii_term(ii, int(r["ii_ref"])) + 0.5 * time_term(t_prog, r["t_ref"], floor)
+    return 0.5 * ii_term(ii, int(r["ii_ref"])) + 0.5 * time_term(t_prog, tau)
 
 
 def summarise(records, ref, kernels=None):
@@ -80,10 +91,12 @@ def summarise(records, ref, kernels=None):
 
 
 def anchors(ref, kernels=None):
-    """What PathFinder itself scores, and the ceiling if every II dropped one."""
+    """Landmarks on the new scale, so a score can be read without a table."""
     kernels = kernels or split.kernels("fit")
-    pf = 0.0
-    for k in kernels:
-        r = ref[k]
-        pf += 0.5 * PASS_ONLY + 0.5 * EQUAL_TIME
-    return {"pathfinder": pf / float(len(kernels))}
+    out = {}
+    for name, t_prog in (("static_50ms", 0.05), ("static_200ms", 0.2),
+                         ("static_1s", 1.0), ("consult_pf_16s", 16.0)):
+        out[name] = round(0.5 * PASS_ONLY + 0.5 * time_term(t_prog), 4)
+    out["ii_one_better_static"] = round(0.5 * 1.0 + 0.5 * time_term(0.2), 4)
+    out["kernels"] = len(kernels)
+    return out

@@ -15,11 +15,13 @@ NTR = 40
 # Seconds a candidate program may spend placing one kernel.  Unlike evo2 this is
 # a plain wall-clock cap: there is no solver budget to make deterministic, and
 # the score already charges for the time spent.
-PLACE_TIMEOUT_FIT = 60.0
+PLACE_TIMEOUT_FIT = 45.0
 PLACE_TIMEOUT_HOLDOUT = 120.0
 MAP_TIMEOUT = 120.0
 SIM_TIMEOUT = 120.0
-CONC = 7
+CONC = 1  # one kernel at a time: timing is part of the score, and
+           # concurrent mapper runs on one box inflate it nonlinearly (mac2
+           # measured 16 s alone, 636 s with four neighbours)
 
 
 def kernels(which="fit"):

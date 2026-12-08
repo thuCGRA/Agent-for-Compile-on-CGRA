@@ -68,26 +68,37 @@ experiment:
 
         gate:     routed AND mismatches == 0 AND matches > 0 AND ii <= ii_ref
         ii_term   = 1.0 if ii < ii_ref else 0.5
-        time_term = 2 * t_ref / (t_ref + t_prog)      in (0, 2]
+        time_term = TAU / (TAU + t_prog),  TAU = 2.0 seconds
         value     = 0.5 * ii_term + 0.5 * time_term   if gate, else 0.0
 
     `combined_score` is the mean over 14 fit kernels; `validity` is the fraction
-    that cleared the gate.  `t_prog` is the wall time of your program plus its
-    mapper calls, so a policy that spends 40 s inside CP-SAT to save the router
-    1 ms is scored as slow, correctly.
+    that cleared the gate.  `t_prog` is the wall time of your program plus every
+    mapper call it makes, measured on this machine.
 
-    Calibration:
+    Calibration -- read your score off this, do not guess:
 
-        0.750  the baseline: same II, same time as PathFinder-native
-        0.500  same II, twice as slow
-        1.000  same II, a third of the time
-        1.250  same II, negligible time -- the ceiling of the speed axis
-        1.000+ one II better at baseline speed
+        t_prog    same II    one II better
+        0.05 s      0.738        0.955
+        0.20 s      0.705        0.921
+        1.0  s      0.583        0.800
+        16   s      0.306        0.522
 
-    Speed saturates at 1.25 per kernel; II is the only axis that can go higher,
-    and only where `ii_ref > bound` -- on the fit split that is 3 kernels
-    (gemm_w1, microspeech_1, mac2).  On the other 11 the incoming II is the
-    bound, so time is the only axis.  Do not chase II=3: it is infeasible.
+    The time axis is absolute, not relative to PathFinder, because PathFinder's
+    own runtime turned out to depend on which directory it is run in (the same
+    kernel costs 9 s, 16 s or 635 s depending on leftover artefacts).  So the
+    instrument here is a stopwatch, and the question is simply how few seconds a
+    correct placement costs.
+
+    Consulting the backend is allowed and usually a mistake: on some kernels it
+    costs minutes and the budget is 45 s, and a kernel that times out scores
+    zero.  A policy that calls PathFinder everywhere scores about 0.3-0.7 and
+    loses at least one kernel to the timeout; a static policy that gets the
+    phases right scores about 0.7 while spending a tenth of a second.
+
+    II is the axis with real upside, but only where `ii_ref > bound`.  On the fit
+    split that is 3 kernels (`gemm_w1` 5->4, `microspeech_1` 6->4, `mac2` 5->4);
+    on the other 11 the incoming II is the bound, so time is the only axis.
+    Do not chase II=3: the loop-carried dependence forbids it.
 
     ## What is available
 
@@ -111,7 +122,7 @@ experiment:
         audit and discarded.
       * Determinism: same input, same output.  Seed any randomness from the
         kernel name, never from time or `id()`.
-      * Stay inside the 60 s placement budget: a timeout scores zero.
+      * Stay inside the 45 s placement budget: a timeout scores zero.
 
   island:
     num_islands: 4
