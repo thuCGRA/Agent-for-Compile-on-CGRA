@@ -37,3 +37,4 @@ evo3/config.yaml
 evo3/work/
 evo3/famou_data/
 evo3/*.log
+dumped_raw_data.txt
