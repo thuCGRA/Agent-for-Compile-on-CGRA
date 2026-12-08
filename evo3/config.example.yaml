@@ -73,8 +73,8 @@ experiment:
     migration_interval: 5
     migration_size: 1
     migration_topology: ring
-    reset_interval: 0
-    reset_size: 0
+    reset_interval: 50
+    reset_size: 1
   debug:
     enabled: false
     max_iterations: 2
