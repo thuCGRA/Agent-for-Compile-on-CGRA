@@ -315,3 +315,93 @@ Setup changes from Run 3 (Route 1):
 3. **LLM mutation yield note.** 6/15 mutants in Run 4 failed immediately with
    Python `SyntaxError` (e.g., Unicode minus `U+2212`, malformed edit fragments),
    accounting for all zero-score entries; zero mutants attempted forbidden APIs.
+---
+
+## Run 5 (Route 1, `evo3.v2` stratified split — pure-static generalization)
+
+* **Experiment ID**: `cgra_mapper_evo3_stratified_20261208_161244_951d`
+* **Commit**: `009cc21` (protocol amendment in `PROTOCOL.md §12`, `SCHEMA = evo3.v2`)
+* **Budget**: 2 islands × 15 iterations (`multi_agent`, `claude-fable-5-2`, wall time 63 min, 19 archived programs)
+* **Backend & constraints**: strictly pure-static (`FORBIDDEN` scanned on executable code after stripping comments/docstrings); PathFinder (`-m 0 --pins_mode 1`) + `hycube_simulator` (up to 40 traces).
+* **Stratified split (`SPLIT_VERSION = "stratified_v2"`)**:
+  - `FIT` (13 kernels, 11–50 nodes, `II ∈ {4, 5, 6, 8, 9}`): `trmm`, `sum`, `array_add`, `fir`, `conv2`, `mac`, `hpcg`, `gemm_w1`, `microspeech_1`, `mac2`, `mults1`, `microspeech_4`, `gemm`.
+  - `HOLDOUT` (6 unseen kernels, 25–80 nodes, `II ∈ {4, 6, 8, 9}`): `array_cond`, `conv3`, `conv2d_2x2`, `conv2d_3x3`, `gemm_w2`, `microspeech_3`.
+
+### Seed baselines on `FIT` v2 (0 mapper calls)
+
+| Seed | `combined_score` | Passing gate | Notes |
+| --- | ---: | ---: | --- |
+| `seed_static_balanced.py` | **0.7631** | 11 / 13 | Passes `mac2`, `mults1`, `gemm`; fails `hpcg`, `microspeech_4` |
+| `seed_static_hillclimb.py` (Run 4 winner `12_1_2`) | **0.7041** | 10 / 13 | Passes `hpcg`, `microspeech_1`, `gemm`; fails `mac2`, `mults1`, `microspeech_4` |
+| `seed_static_adaptive.py` (new) | **0.6527** | 10 / 13 | Unlocks `microspeech_4` via selective pinning; fails `microspeech_1`, `mac2`, `mults1` |
+| `seed_pin_mem.py` | **0.2800** | 12 / 13 | Passes all large/high-II fit kernels; fails `gemm_w1` |
+
+### Evolution outcome & winning program (`4_1_1_202612081636`)
+
+* **Winner**: `4_1_1_202612081636` (Island 1, Iter 3, migrated to Island 0 at Iter 5)
+  - Lineage: `seed_static_hillclimb.py (0.7041) -> 4_1_1_202612081636 (0.8056)` (**+0.1014** over parent, **+0.0425** over best seed `seed_static_balanced.py`).
+  - **Fit v2 (evolution)**: `combined_score = 0.8056`, **12 / 13** passing gate, **307 / 362** nodes honoured (`84.8%` overall, `88.2%` of 348 pinned), `t_prog = 0.06 s`, `map_s = 46.65 s`.
+  - **Fresh `--no-cache` reproduction (`stamp` unchanged)**: `combined_score = 0.8040`, **12 / 13** passing gate, `307 / 362` honoured, `t_prog = 0.06 s`, `map_s = 48.38 s`.
+
+### What `4_1_1_202612081636` discovered (purely static, 0.06 s)
+
+1. **Latency + wire-delay estimated arrival time `est[u]`** (clamped to `[asap, alap]`): replaces raw `asap` both for modulo-phase collision avoidance (`est[u] % ii`) and for rightward dataflow targeting (`prefx[u]`).
+2. **Size/II-adaptive per-PE headroom `kcap`**: sets `big = (n >= 44) or (ii >= 6)` and enforces hard cap `kcap = ii - (2 if big else 1)` throughout greedy construction, relocation hill-climb, adjacent-pair swaps, and phase-slot repair.
+3. **Size-adaptive backbone-priority selective pinning**: keeps `100%` pinning on small/low-II graphs, tapers to `90%` for `n <= 56 or ii <= 7` and `82%` for larger/higher-II graphs, prioritizing `(memory ops, recurrence-cycle nodes, lowest slack, highest degree, earliest asap)`.
+
+### §7 Pre-holdout audit (`4_1_1_202612081636`)
+
+* `forbidden_hits(code) == []` (zero subprocess / mapper / ILP / networkx calls).
+* Zero hardcoded kernel names in executable code.
+* Determinism verified (`place(prob)` bit-identical across repeated calls on `trmm`, `array_add`, `microspeech_4`, `gemm`, `conv2d_3x3`, `microspeech_3`).
+* Fresh `--no-cache` fit v2 score reproduced (`0.8040` vs `0.8056`, identical `12/13` gate and `307/362` honoured pins).
+
+### Per-kernel breakdown — `FIT` v2 (12 / 13 PASS, `0.8040`)
+
+| Kernel | II | Nodes | Honoured / Pinned | `map_s` | Result | Note |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| `trmm` | 4 | 11 | 11/11 | 0.40 s | OK |  |
+| `sum` | 4 | 18 | 17/18 | 1.08 s | OK |  |
+| `array_add` | 4 | 20 | 20/20 | 0.92 s | OK |  |
+| `fir` | 4 | 21 | 20/21 | 0.85 s | OK |  |
+| `conv2` | 4 | 22 | 21/22 | 1.09 s | OK |  |
+| `mac` | 4 | 22 | 22/22 | 1.49 s | OK |  |
+| `hpcg` | 4 | 24 | 24/24 | 2.06 s | OK |  |
+| `gemm_w1` | 4 | 26 | 26/26 | 5.14 s | OK |  |
+| `microspeech_1` | 5 | 26 | 0/26 | 8.00 s | FAIL (route) | Assertion `pe->getSingleRegPort("SR_RI")->getNode() != pe->getInternalPort( |
+| `mac2` | 4 | 37 | 36/37 | 2.79 s | OK |  |
+| `mults1` | 6 | 36 | 27/32 | 4.28 s | OK |  |
+| `microspeech_4` | 8 | 50 | 43/45 | 9.35 s | OK |  |
+| `gemm` | 9 | 49 | 40/44 | 10.95 s | OK |  |
+
+### Single §7 Holdout v2 Audit — `HOLDOUT` v2 (4 / 6 PASS, `0.5461`)
+
+Evaluated **once** with `use_cache=False`, `CP_SAT_THREADS=1`, `PYTHONHASHSEED=0`:
+* **`combined_score = 0.5461`** (**4 / 6** passing gate, **211 / 300** nodes honoured = `70.3%`, `t_prog = 0.04 s`, `map_s = 237.74 s`).
+
+| Kernel | II | Nodes | Honoured / Pinned | `map_s` | Result | Note |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| `array_cond` | 4 | 25 | 25/25 | 3.50 s | OK |  |
+| `conv3` | 4 | 28 | 27/28 | 1.52 s | OK |  |
+| `conv2d_2x2` | 4 | 39 | 39/39 | 45.06 s | OK |  |
+| `conv2d_3x3` | 6 | 70 | 63/63 | 14.43 s | FAIL (done) | sim mismatches=24/3138 (6 traces) |
+| `gemm_w2` | 8 | 58 | 0/48 | 120.00 s | FAIL (route) | map timed out after 120s |
+| `microspeech_3` | 9 | 80 | 57/66 | 53.24 s | OK |  |
+
+### Run 4 vs Run 5 comparison (pure-static generalization breakthrough)
+
+| Metric | Run 4 winner (`12_1_2`, v1 split) | Run 5 winner (`4_1_1`, v2 stratified split) |
+| --- | ---: | ---: |
+| Fit score (pass rate) | 0.8559 (12 / 13, II 4..5 only) | **0.8056** (12 / 13, II 4..9 mixed) |
+| **Unseen Holdout score (pass rate)** | 0.1344 (1 / 6) | **0.5461 (4 / 6)** (**4.1× score, +3 kernels**) |
+| Total 19-kernel pass rate (pure-static) | 13 / 19 (68.4%) | **16 / 19 (84.2%)** |
+| Largest unseen kernel solved | `gemm` (49 nodes, II=9) | **`microspeech_3` (80 nodes, II=9, 57/66 pins, 693,880 matches / 0 mismatches)** |
+| `t_prog` across all 19 kernels | ~0.07 s | **0.10 s** |
+
+### Remaining gaps & infrastructure notes
+
+1. **Three remaining failures out of 19 kernels**:
+   - `microspeech_1` (fit, II=5): PathFinder `SR_RI != SOUTH_XBARI` assertion after 8.0 s.
+   - `conv2d_3x3` (holdout, 70 nodes, II=6): eliminated Run 4's simulator crash (`!(I1isvalid && I2isvalid)`), routed cleanly in 14.4 s with 63/63 pins honoured, and ran 6 traces with 3,138 matches / 24 mismatches.
+   - `gemm_w2` (holdout, 58 nodes, II=8): 48/58 pins still hit the 120 s PathFinder timeout.
+2. **`multi_agent` block-wrap reliability**: 4 of the 5 zero-score mutants in Run 5 (`6_1_2`, `7_0_1`, `8_1_2`, `14_1_2`) lost the outer `def place(prob):` wrapper when `multi_agent` emitted a bare `# EVOLVE-BLOCK-START` snippet or JSON wrapper (bypassing `generate/base.py:post_process`); adding a syntax + `def place` check inside `multi_agent`'s generator would reclaim ~25% of iterations.
