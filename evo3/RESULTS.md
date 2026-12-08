@@ -136,3 +136,86 @@ coverage 1.0 is not attainable on this backend. The reachable band is roughly
 What should not be repeated: raising the iteration count while the seed set is
 unchanged. Run 1 and run 2 both spent their budget rediscovering that the model,
 left alone, writes a simpler policy than the seed it started from.
+## Run 3 — hybrid seed, 2 islands x 12 iterations (2026-12-08 11:57 UTC)
+
+`cgra_mapper_evo3_pathfinder_20261208_115730_71da` (commit `3c88195`): 2 islands,
+2 workers, 12 iterations, 16 archived programs (4 seeds + 12 mutants), ~20 min
+wall clock, fit split (13 kernels).
+
+Setup changes from Run 2:
+- Added `seed_hybrid.py` (static chain geometry by default; consult PathFinder at
+  `incumbent_ii` only when `incumbent_ii > bound`, `n_mem >= 8` with `n_nodes <= 30`,
+  or `n_edges >= 48`). Measured **0.8042**, 13/13 gate (`validity=1.000`),
+  `cov=0.8652`, `t_prog=42.7 s` (9 static + 4 consulted).
+- Switched from 4 islands × 6 iters to 2 islands × 12 iters (`migration_interval=4`).
+  Island 0 seeded with `seed_hybrid` + `seed_pin_mem`; Island 1 seeded with
+  `seed_pf_native` + `seed_pin_chain`.
+- Documented `_lib` return schemas in `task_description`, cutting zero-score
+  crash mutants from 4/6 (Run 2) to 1/12 (Run 3).
+
+### Fit table
+
+| score | valid | program | parent | coverage | honoured/nodes | gate | t_prog |
+|---|---|---|---|---|---|---|---|
+| **0.9023** | 1.000 | `12_1_1_202612081215` | `init_1` (`seed_pf_native`) | 1.0000 | 319/319 | 13/13 | 60.3 s |
+| 0.8916 | 1.000 | `7_0_1_202612081209` | `init_1` (migrated) | 0.9937 | 317/319 | 13/13 | 59.6 s |
+| 0.8349 | 0.923 | `init_1_island_1` (`seed_pf_native`) | — | 0.9185 | 293/319 | 12/13 | 57.9 s |
+| 0.8348 | 0.923 | `8_1_1_202612081211` | `init_1` | 0.9185 | 293/319 | 12/13 | 62.2 s |
+| 0.8347 | 0.923 | `2_1_1_202612081200` | `init_1` | 0.9185 | 293/319 | 12/13 | 57.9 s |
+| 0.8289 | 0.923 | `3_0_1_202612081201` | `init_0` (`seed_hybrid`) | 1.0000 | 308/308 | 12/13 | 59.8 s |
+| 0.8042 | 1.000 | `init_island_0` (`seed_hybrid`) | — | 0.8652 | 276/319 | 13/13 | 42.7 s |
+| 0.5865 | 0.769 | `init_3_island_1` (`seed_pin_chain`) | — | 0.7022 | 224/319 | 10/13 | 0.01 s |
+| 0.5763 | 0.846 | `1_0_1_202612081200` | `init_0` | 0.6176 | 197/319 | 11/13 | 42.7 s |
+| 0.5098 | 1.000 | `6_1_1_202612081207` | `init_1` | 0.5361 | 171/319 | 13/13 | 61.4 s |
+| 0.4581 | 0.769 | `9_0_2_202612081212` | `7_0_1` | 0.4828 | 154/319 | 10/13 | 4.5 s |
+| 0.4001 | 0.923 | `5_0_2_202612081207` | `3_0_1` | 0.4922 | 157/319 | 12/13 | 48.2 s |
+| 0.3778 | 0.923 | `4_1_1_202612081204` | `init_1` | 0.3793 | 121/319 | 12/13 | 61.5 s |
+| 0.1651 | 0.923 | `11_0_2_202612081215` | `7_0_1` | 0.1365 | 40/293 | 12/13 | 46.9 s |
+| 0.1363 | 0.769 | `init_2_island_0` (`seed_pin_mem`) | — | 0.1191 | 38/319 | 10/13 | 0.01 s |
+| 0.0000 | 0.000 | `10_1_1_202612081213` | `init_1` | 0.0000 | 0/0 | 0/13 | 61.0 s |
+
+### Audit & Holdout (§7)
+
+* **Audit (`12_1_1_202612081215`)**: zero hardcoded kernel names or tables;
+  determinism check passed on `trmm` (11/11 both runs) and `array_add` (20/20
+  both runs); full fit `--no-cache` reproduced **0.9033** (13/13 gate, 58.1 s).
+* **Holdout (evaluated once on `12_1_1_202612081215`)**: **0.5713**, validity
+  0.667 (**4/6 gate** — `gemm`, `microspeech_3`, `microspeech_4`, `gemm_w2` OK;
+  `mults1` timed out at 120 s / 180 s; `conv2d_3x3` failed mapper assertion
+  `NR_RI != NORTH_XBARI`), `t_prog = 260.0 s`, `map = 169.0 s`.
+
+### Honest diagnosis: why the score jumped without learning static placement
+
+Run 3 beat the Run 2 best seed by **+0.0674** (`0.8349 -> 0.9023`), reaching
+319/319 coverage and 13/13 gate on fit. That gain is **real on the metric, but
+not a static placement discovery**:
+
+1. **What `12_1_1` actually discovered.** It fixed `seed_pf_native` to pass
+   `ii=incumbent_ii` instead of `ii=0` into `_lib.call_mapper`, rescuing
+   `microspeech_1` (the single kernel `seed_pf_native` dropped in Run 2 — note
+   that Run 2's text misattributed that drop to `mac2`; `mac2` passed under
+   `seed_pf_native` and failed under `seed_pin_chain`, along with `fir` and
+   `gemm_w1`).
+2. **Why evolution converged *toward* PathFinder consultation instead of away
+   from it.** `scoring.py` chose `W_COVER=0.85, W_TIME=0.15, TAU=2.0 s` under
+   the assumption that consulting PathFinder costs ~120 s per kernel (giving
+   ~0.85). On the actual fit split, 12 of 13 kernels consult PathFinder in
+   0.4–5.0 s, earning **0.868–0.957** per kernel (mean **0.902**). By contrast,
+   `7_0_1` placed `trmm` statically in 0.00 s with 9/11 (82%) coverage and
+   scored **0.823** vs PathFinder-consulted `trmm`'s **0.957** — a net loss of
+   0.134 on that kernel. Under the current weights, replacing consultation with
+   any static placement below ~95% coverage strictly *lowers* the score. Thus
+   every winning lineage (`3_0_1`, `7_0_1`, `12_1_1`) rationally moved toward
+   more consultation.
+3. **Holdout exposes the consultation ceiling.** On larger holdout DFGs
+   (`mults1` 36 nodes, `conv2d_3x3` 70 nodes), pure PathFinder consultation
+   either exceeds `place_timeout` (`mults1`) or hits a strict-replay assertion
+   (`conv2d_3x3`), dropping to 4/6 (0.5713).
+
+**Implication for any Run 4:** To evolve *genuinely non-consulting* placement
+policies on this ladder, either (a) forbid `call_mapper` inside candidate
+policies (pure static placement evolution from `seed_pin_mem` / `seed_pin_chain`
+with `_lib.parse_dfg` fixed to parse `<BasePointerName>` into `n["var"]`), or
+(b) raise `W_TIME` / tighten `TAU` (e.g. `TAU=0.2 s` or charge consultation
+calls explicitly) so a fast static placement at 80% coverage beats a 2 s
+PathFinder replay.
