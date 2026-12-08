@@ -27,9 +27,14 @@ import subprocess
 RE_NODE = re.compile(r"<Node\s+([^>]*)>", re.S)
 RE_IDX = re.compile(r'idx\s*=\s*"?(\d+)"?')
 RE_ASAP = re.compile(r'ASAP\s*=\s*"?(-?\d+)"?')
+RE_ALAP = re.compile(r'ALAP\s*=\s*"?(-?\d+)"?')
 RE_OP = re.compile(r"<OP>\s*([^<\s]+)\s*</OP>")
+RE_BP = re.compile(r"<BasePointerName[^>]*>\s*([^<\s]+)\s*</BasePointerName>")
 RE_IN = re.compile(r'<Input\s+idx="(\d+)"')
 RE_OUT = re.compile(r'<Output\s+idx="(\d+)"')
+RE_OUT_NEXT = re.compile(r'<Output\s+idx="(\d+)"[^>]*nextiter="1"')
+RE_REC = re.compile(r"<RecParents>(.*?)</RecParents>", re.S)
+RE_REC_ID = re.compile(r'idx="(\d+)"')
 RE_MAP = re.compile(r"node=(\d+),mapped=PE(?:_MEM)?_X(\d+)\|?_Y(\d+)\|?-T(\d+)")
 
 MEM_OPS_ONLY = ("LOAD", "LOADB", "LOADH", "LOADCL", "STORE", "STOREB", "STOREH")
@@ -52,13 +57,24 @@ def parse_dfg(path):
         body = text[m.end():end]
         o = RE_OP.search(body)
         s = RE_ASAP.search(m.group(1))
+        al = RE_ALAP.search(m.group(1))
+        bp = RE_BP.search(body)
+        rm = RE_REC.search(body)
         idx = int(a.group(1))
+        asap_v = int(s.group(1)) if s else 0
         nodes[idx] = {"op": o.group(1) if o else "?",
-                      "asap": int(s.group(1)) if s else 0,
+                      "asap": asap_v,
+                      "alap": int(al.group(1)) if al else asap_v,
+                      "var": bp.group(1) if bp else None,
                       "ins": [int(x) for x in RE_IN.findall(body)],
-                      "outs": [int(x) for x in RE_OUT.findall(body)]}
+                      "outs": [int(x) for x in RE_OUT.findall(body)],
+                      "nextiter_outs": [int(x) for x in RE_OUT_NEXT.findall(body)],
+                      "rec_parents": [int(x) for x in RE_REC_ID.findall(rm.group(1))] if rm else []}
     for n in nodes.values():
         n["ins"] = [p for p in n["ins"] if p in nodes]
+        n["outs"] = [c for c in n["outs"] if c in nodes]
+        n["nextiter_outs"] = [c for c in n["nextiter_outs"] if c in nodes]
+        n["rec_parents"] = [p for p in n["rec_parents"] if p in nodes]
     return nodes
 
 

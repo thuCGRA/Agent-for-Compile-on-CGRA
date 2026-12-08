@@ -291,3 +291,30 @@ purchased.
 **What does not change.** The fit/holdout split, `NTR = 40`, the single holdout
 evaluation, the forbidden-router rule, the freedom of a policy's internals, and
 the requirement that the fit row appears next to the seed rows.
+## 11. Amendment, 2026-12-08: Pure static placement evolution (Route 1 / Run 4)
+
+Recorded after Run 3 (`RESULTS.md`) and before Run 4.
+
+**Why.** Run 3 showed that under `W_COVER=0.85, W_TIME=0.15, TAU=2.0 s`,
+consulting PathFinder inside `place()` costs only 0.4–5.0 s on 12 of 13 fit
+kernels (earning 0.87–0.96 per kernel), whereas a zero-time static placement at
+82% coverage scores 0.823. Every winning lineage in Run 3 (`3_0_1`, `7_0_1`,
+`12_1_1`) therefore rationally converged toward full PathFinder consultation
+(`0.9023` fit, `0.5713` holdout, 4/6 gate).
+
+**What changed for Run 4.**
+* `harness.FORBIDDEN` now rejects `call_mapper`, `subprocess`, `cgra_xml_mapper`,
+  `ilp_mapper`, `os.spawn`, `os.exec`, and `map_and_sim`. Candidates must be
+  pure-Python static placement policies (zero router/solver consultation).
+* `_lib.parse_dfg` is fixed to populate `var` from `<BasePointerName>` (which
+  was previously always `None`), along with `alap`, `nextiter_outs`, and
+  `rec_parents`.
+* `harness.py` now includes a hash of `version.stamp()` in the `place_` cache
+  key so helper changes always invalidate stale placement caches.
+* Four strictly static seeds are provided across 2 islands × 15 iterations:
+  `seed_static_balanced` (0.8458, 12/13), `seed_static_sa` (0.7751, 11/13),
+  `seed_pin_chain` (0.6244, 9/13), and `seed_pin_mem` (0.3064, 12/13).
+
+**Unchanged.** `scoring.py` (`0.85 * cov + 0.15 * 2/(2 + t_prog + map_s)`),
+`split.py` (13 fit / 6 holdout), `runner.py` (`-m 3 --pins_mode 2`), `NTR = 40`,
+and §7 audit and single-holdout rules.

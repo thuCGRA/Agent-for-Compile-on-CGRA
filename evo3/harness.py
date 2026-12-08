@@ -34,7 +34,8 @@ CHILD_ENV = {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONHASHSEED": "0",
 # Words that mean the candidate is reaching for another router.  Deliberately
 # blunt: a false positive costs one candidate, a false negative costs the run.
 FORBIDDEN = ("mrrg", "tools.pipe", "tools/pile", "ilp_router", "routing.route",
-             "networkx", "popen", "os.system")
+             "networkx", "popen", "os.system", "os.spawn", "os.exec",
+             "call_mapper", "subprocess", "cgra_xml_mapper", "ilp_mapper", "map_and_sim")
 
 NODE_START = re.compile(r"<Node\s+([^>]*)>", re.S)
 NODE_IDX = re.compile(r'idx\s*=\s*"?(\d+)"?')
@@ -112,7 +113,7 @@ def evaluate(program_path, kernels=None, meta=None, ntr=None, use_cache=True,
 
     if bad:
         recs = [{"kernel": k, "ok": False, "ii": 0, "stage": "policy",
-                 "error": "candidate reaches for another router: %s" % ",".join(bad),
+                 "error": "candidate uses forbidden API/solver: %s" % ",".join(bad),
                  "t_prog": 0.0, "map_s": 0.0, "sim_s": 0.0} for k in kernels]
         s = scoring.summarise(recs, meta["kernels"], kernels)
         return {"combined_score": 0.0, "validity": 0.0, "metrics": s["metrics"],
@@ -128,7 +129,7 @@ def evaluate(program_path, kernels=None, meta=None, ntr=None, use_cache=True,
 
     def place_one(prob):
         k = prob["kernel"]
-        ck = os.path.join(pdir, "place_%s|%s.json" % (src_sha, k))
+        ck = os.path.join(pdir, "place_%s|%s|%s.json" % (_sha_bytes(stamp.encode()), src_sha, k))
         if use_cache and os.path.isfile(ck):
             try:
                 g = json.load(open(ck))
