@@ -21,7 +21,7 @@ export CP_SAT_THREADS="${CP_SAT_THREADS:-1}"
 export CP_SAT_INTERLEAVE="${CP_SAT_INTERLEAVE:-0}"
 export PYTHONHASHSEED="${PYTHONHASHSEED:-0}"
 
-SEEDS=(seed_pin_mem seed_pin_chain seed_pf_native seed_verify)
+SEEDS=(seed_hybrid seed_pf_native seed_pin_mem seed_pin_chain)
 
 regen() {
   set +u

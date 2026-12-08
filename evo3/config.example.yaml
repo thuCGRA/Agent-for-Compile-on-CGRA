@@ -2,8 +2,8 @@ experiment:
   name: cgra_mapper_evo3_pathfinder
   language: python
   strategy: greedy
-  max_iterations: 6
-  max_workers: 4
+  max_iterations: 12
+  max_workers: 2
   checkpoint_interval: 1
   seed: 20261207
 
@@ -22,8 +22,12 @@ experiment:
         def place(prob) -> {"ii": int, "pins": {node: (x, y, t)}, "note": str}
     t = -1 means any cycle. A node left out of pins is decided by the mapper. prob
     carries dfg and arch paths, bound, incumbent_ii, place_timeout, workdir, mapper,
-    python, ilp_mapper, nodes, ops. Helpers in _lib: parse_dfg, parse_arch, is_mem,
-    lat_of, dist, topo, propagate_t, call_mapper.
+    python, ilp_mapper, nodes, ops. Helpers in _lib:
+      parse_dfg(path)  -> dict[int, {'op': str, 'asap': int, 'ins': [int], 'outs': [int]}]
+      parse_arch(path) -> {'xdim', 'ydim', 'mem': {(x,y)}, 'alu': {(x,y)}, 'bank_pes', 'var_bank'}
+      is_mem(op), lat_of(arch, op, on_mem), dist(a, b), topo(nodes), propagate_t(nodes, xy, ii, arch)
+      call_mapper(prob, pins=None, ii=0, timeout=None) -> (ii_got, {node: (x, y, t)}, log)
+    Never hardcode kernel names or placement tables (rejected by audit).
 
     HOW YOU ARE SCORED
     Per kernel the gate is: the mapper routed it at the requested II, that II equals
@@ -69,15 +73,15 @@ experiment:
     rejected before scoring.
 
     GOAL
-    Raise coverage. The best seed today pins only memory nodes. Find the structure the
+    Raise coverage. Current seeds include a static chain policy (~0.59), a hybrid static+PathFinder policy (~0.80, 13/13 gate), and full PathFinder consultation (~0.83). Calling _lib.call_mapper with ii=int(prob['incumbent_ii']) (not ii=0) is needed when incumbent_ii > bound (e.g. microspeech_1). Find the structure the
     mapper agrees with, and say only what you can defend.
   island:
-    num_islands: 4
+    num_islands: 2
     island_size: 100
-    migration_interval: 2
-    migration_size: 2
-    reset_interval: 10
-    reset_size: 2
+    migration_interval: 4
+    migration_size: 1
+    reset_interval: 12
+    reset_size: 1
 
   debug:
     enabled: false
