@@ -347,3 +347,50 @@ II ∈ {4, 5}) and `HOLDOUT_V1` (36–80 nodes, II ∈ {6, 8, 9}).  Under `evo3.
   extracted Python code is verified with `compile()` in `post_process()`; a
   truncated/malformed LLM response raises `RuntimeError` so `famou`'s built-in
   3x retry handles it without burning an evolution iteration.
+
+## 13. Amendment, 2026-12-09: Upstream Morpher fixes (patches 0003 & 0004) and `multi_agent` block wrapper fix
+
+Recorded after Run 5 audit exposed two upstream Morpher bugs and one `famou-v2`
+generation wrapper bug, and before Run 6.
+
+**What went wrong in Run 5.**
+* `conv2d_3x3` failed simulation with 24/3162 mismatched bytes on `4_1_1` despite
+  a valid schedule (`lat=35, II=6`):
+  1. `PathFinderMapper::printHyCUBEBinary` emitted `JUMPL` starting at `PC=1`
+     (which executes MRRG phase `t_op = II-1` first because `InsFArr[t+1]`
+     executes `prev_t = (t-1) mod II`), firing `LOADB loopstart` (`t=5`) ahead
+     of `OLOAD` (`t=3`) on cold start (12 bytes lost across 6 traces).
+  2. `hycube_simulator` hardcoded a 20-cycle epilogue after `loopend`,
+     truncating the final `STORE` (`lat=35`) when `lat(STORE) - lat(loopend) = 24 > 20`
+     (12 bytes lost across 6 traces).
+* `microspeech_1` aborted with `SIGABRT` at `PathFinderMapper.cpp:4804`
+  (`SR_RI->getNode() != SOUTH_XBARI->getNode()`) when a multi-iteration live
+  value (`latDiff >= II`) simultaneously held a register (`SR_RI`) and bypassed
+  (`SOUTH_I -> SOUTH_XBARI`) in the same `(PE, t)`: the register write-enable
+  checks (`TREG`/`NR`/`ER`/`WR`/`SR`) and bypass asserts omitted `getLat()`,
+  and `LeastCostPathAstar` had an inner-loop `continue` bug in its
+  `getConflictPorts` check.
+* `famou-v2`'s `BlockTargetGenerate` did not unwrap JSON-fenced responses,
+  allowed unclosed/truncated `EVOLVE-BLOCK` responses to overwrite the whole
+  file via `fallback_to_full`, and bypassed Python `compile()` checks.
+
+**What changed.**
+* Added `toolchain/patches/0003-mapper-hycube-binary-and-conflict.patch`
+  (fixes `getConflictPorts` outer-loop skip, adds `getLat()` to `*_reg_we` and
+  bypass assertions, starts `JUMPL` at `PC=(II>1)?2:1` so `t_op=0` runs first).
+* Added `toolchain/patches/0004-simulator-epilogue-cycles.patch`
+  (replaces hardcoded 20-cycle epilogue with configurable `epilogueCycles=64`,
+  overridable via `-e <N>` or `SIMEPI`).
+* Registered both patches in `scripts/build.sh` and rebuilt:
+  `cgra_xml_mapper` = `ed062dbdf6cb7b42`, `hycube_simulator` = `041cfb7f230900a2`.
+* Rebuilt `evo3/reference.json`: all 19 split kernels retain identical `ii_ref`
+  and pass `replay_ok=True` (19/19); all 21 mappable kernels in `evo2/data`
+  pass native `-m 0` + full-trace simulation with 0 mismatches.
+* Hardened `famou-v2/famou/modules/generate/block_generate.py` and
+  `famou-v2/famou/modules/planning/block_detection.py` (JSON unwrap, strict
+  `EVOLVE-BLOCK` integrity, `finish_reason=="length"` + `compile()` rejection
+  to trigger `RolloutStatus.FAILED` retry).
+
+**Unchanged.** Split (`stratified_v2`, 13 fit / 6 holdout), `scoring.py`
+(`W_COVER=0.85, W_TIME=0.15, TAU=2.0 s`), `FORBIDDEN` pure-static rule,
+`NTR=40`, and §7 audit / single-holdout rules.

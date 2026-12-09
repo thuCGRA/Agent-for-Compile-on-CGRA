@@ -28,6 +28,9 @@ struct arguments
 	// SIMCAP: 0 = unlimited.  Any positive value stops a simulation that never
 	// writes the loop-end sentinel instead of spinning forever.
 	int maxCycles = 0;
+	// SIMEPI: cycles executed after loopend sentinel is written so deep
+	// software-pipelined schedules can drain their final iteration.
+	int epilogueCycles = 64;
 };
 
 arguments parse_arguments(int argc, char *argv[])
@@ -42,7 +45,7 @@ arguments parse_arguments(int argc, char *argv[])
 
 	opterr = 0;
 
-	while ((c = getopt(argc, argv, "c:d:a:m:x:y:t:N:")) != -1)
+	while ((c = getopt(argc, argv, "c:d:a:m:x:y:t:N:e:")) != -1)
 		switch (c)
 		{
 		case 'c':
@@ -68,6 +71,9 @@ arguments parse_arguments(int argc, char *argv[])
 			break;
 		case 'N': // SIMCAP
 			ret.maxCycles = atoi(optarg);
+			break;
+		case 'e': // SIMEPI
+			ret.epilogueCycles = atoi(optarg);
 			break;
 		case '?':
 			if (optopt == 'c')
@@ -105,6 +111,11 @@ int main(int argc, char* argv[]) {
 	{ // SIMCAP: environment fallback so wrappers need not change their argv
 		const char *e = getenv("SIMCAP");
 		if (e && atoi(e) > 0) maxCycles = atoi(e);
+	}
+	int epilogueCycles = args.epilogueCycles; // SIMEPI
+	{
+		const char *e = getenv("SIMEPI");
+		if (e && atoi(e) > 0) epilogueCycles = atoi(e);
 	}
 	
 //	string cmemfileName(argv[1]);
@@ -148,8 +159,8 @@ int main(int argc, char* argv[]) {
 	}
 
 #endif
-	//20 cycles for epilogue
-	for(int i = 0; i < 20;i++){
+	// Epilogue cycles to drain in-flight iterations after loopend sentinel
+	for(int i = 0; i < epilogueCycles; i++){
 		cgraInstance.executeCycle(count);
 		count++;
 	}

@@ -77,6 +77,7 @@ cp "$ROOT/build/dfggen/src/libdfggenPass.so" "$OUT/"
 banner "[2/3] mapper (cgra_xml_mapper)"
 apply_patch "$SRC/mapper" "$ROOT/toolchain/patches/0001-mapper-no-hardcoded-compiler.patch"
 apply_patch "$SRC/mapper" "$ROOT/toolchain/patches/0002-pinned-mapper.patch"
+apply_patch "$SRC/mapper" "$ROOT/toolchain/patches/0003-mapper-hycube-binary-and-conflict.patch"
 cmake -S "$SRC/mapper" -B "$ROOT/build/mapper" -DCMAKE_BUILD_TYPE=Debug \
   -DCMAKE_C_COMPILER="$GCC" -DCMAKE_CXX_COMPILER="$GXX" \
   -DCMAKE_C_FLAGS="$HOSTFLAGS" -DCMAKE_CXX_FLAGS="$HOSTFLAGS" \
@@ -86,6 +87,7 @@ cmake --build "$ROOT/build/mapper" -j"$(nproc)" > "$ROOT/build/mapper-build.log"
 cp "$ROOT/build/mapper/src/cgra_xml_mapper" "$OUT/"
 
 banner "[3/3] simulator (hycube_simulator)"
+apply_patch "$SRC/simulator" "$ROOT/toolchain/patches/0004-simulator-epilogue-cycles.patch"
 cmake -S "$SRC/simulator" -B "$ROOT/build/simulator" -DCMAKE_BUILD_TYPE=Debug \
   -DCMAKE_C_COMPILER="$GCC" -DCMAKE_CXX_COMPILER="$GXX" \
   -DCMAKE_C_FLAGS="$HOSTFLAGS" -DCMAKE_CXX_FLAGS="$HOSTFLAGS" \

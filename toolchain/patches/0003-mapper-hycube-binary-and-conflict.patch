@@ -1,0 +1,155 @@
+diff --git a/src/mapper/PathFinderMapper.cpp b/src/mapper/PathFinderMapper.cpp
+index ab8e5e7..e816bf6 100644
+--- a/src/mapper/PathFinderMapper.cpp
++++ b/src/mapper/PathFinderMapper.cpp
+@@ -358,13 +358,19 @@ bool CGRAXMLCompile::PathFinderMapper::LeastCostPathAstar(LatPort start,
+ 				{
+ 					continue;
+ 				}
++				bool conflictOnPath = false;
+ 				for (Port *cp : nextPort->getMod()->getConflictPorts(nextPort))
+ 				{
+ 					if (currPath->find(cp) != currPath->end())
+ 					{
+-						continue;
++						conflictOnPath = true;
++						break;
+ 					}
+ 				}
++				if (conflictOnPath)
++				{
++					continue;
++				}
+ 			}
+ 
+ 			if (newNodeDPOutCP.find(nextPort) != newNodeDPOutCP.end())
+@@ -4686,7 +4692,8 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 					//TREG WE
+ 					if( pe->getSingleRegPort("TREG_RO")->getNode() &&
+ 							fu->getOutPort("DP0_T")->getNode() &&
+-							pe->getSingleRegPort("TREG_RO")->getNode() == fu->getOutPort("DP0_T")->getNode() ){
++							pe->getSingleRegPort("TREG_RO")->getNode() == fu->getOutPort("DP0_T")->getNode() &&
++							pe->getSingleRegPort("TREG_RO")->getLat() == fu->getOutPort("DP0_T")->getLat() ){
+ 						insF.treg_we = "1";
+ 					}
+ 					else{
+@@ -4708,7 +4715,8 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 
+ 					if(pe->getSingleRegPort("NR_RO")->getNode() &&
+ 							northi->getNode() &&
+-							pe->getSingleRegPort("NR_RO")->getNode() == northi->getNode()){
++							pe->getSingleRegPort("NR_RO")->getNode() == northi->getNode() &&
++							pe->getSingleRegPort("NR_RO")->getLat() == northi->getLat()){
+ 						insF.north_reg_we = "1";
+ 					}
+ 					else{
+@@ -4728,7 +4736,8 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 
+ 					if(pe->getSingleRegPort("ER_RO")->getNode() &&
+ 							easti->getNode() &&
+-							pe->getSingleRegPort("ER_RO")->getNode() == easti->getNode()){
++							pe->getSingleRegPort("ER_RO")->getNode() == easti->getNode() &&
++							pe->getSingleRegPort("ER_RO")->getLat() == easti->getLat()){
+ 						insF.east_reg_we = "1";
+ 					}
+ 					else{
+@@ -4737,7 +4746,8 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 
+ 					if(pe->getSingleRegPort("WR_RO")->getNode() &&
+ 							westi->getNode() &&
+-							pe->getSingleRegPort("WR_RO")->getNode() == westi->getNode()){
++							pe->getSingleRegPort("WR_RO")->getNode() == westi->getNode() &&
++							pe->getSingleRegPort("WR_RO")->getLat() == westi->getLat()){
+ 						insF.west_reg_we = "1";
+ 					}
+ 					else{
+@@ -4746,7 +4756,8 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 
+ 					if(pe->getSingleRegPort("SR_RO")->getNode() &&
+ 							southi->getNode() &&
+-							pe->getSingleRegPort("SR_RO")->getNode() == southi->getNode()){
++							pe->getSingleRegPort("SR_RO")->getNode() == southi->getNode() &&
++							pe->getSingleRegPort("SR_RO")->getLat() == southi->getLat()){
+ 						insF.south_reg_we = "1";
+ 					}
+ 					else{
+@@ -4765,7 +4776,8 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 							northi_node == pe->getInternalPort("NORTH_XBARI")->getNode() && northi->getLat() == pe->getInternalPort("NORTH_XBARI")->getLat()){
+ 						if(pe->getSingleRegPort("NR_RI")->getNode()){
+ 							//LOG(ROUTE) << "pe=" << pe->getName() << ",node=" << pe->getSingleRegPort("NR_RI")->getNode()->idx << ",portnode=" << northi_node->idx << "\n";
+-							assert(pe->getSingleRegPort("NR_RI")->getNode() != pe->getInternalPort("NORTH_XBARI")->getNode());
++							assert(!(pe->getSingleRegPort("NR_RI")->getNode() == pe->getInternalPort("NORTH_XBARI")->getNode() &&
++									pe->getSingleRegPort("NR_RI")->getLat() == pe->getInternalPort("NORTH_XBARI")->getLat()));
+ 						}
+ 						insF.north_reg_bypass = "0";
+ 					}
+@@ -4777,7 +4789,8 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 							easti_node == pe->getInternalPort("EAST_XBARI")->getNode() && easti->getLat() == pe->getInternalPort("EAST_XBARI")->getLat()){
+ 						if(pe->getSingleRegPort("ER_RI")->getNode()){
+ 							//LOG(ROUTE) << "pe=" << pe->getName() << ",node=" << pe->getSingleRegPort("ER_RI")->getNode()->idx << ",portnode=" << easti_node->idx << "\n";
+-							assert(pe->getSingleRegPort("ER_RI")->getNode() != pe->getInternalPort("EAST_XBARI")->getNode());
++							assert(!(pe->getSingleRegPort("ER_RI")->getNode() == pe->getInternalPort("EAST_XBARI")->getNode() &&
++									pe->getSingleRegPort("ER_RI")->getLat() == pe->getInternalPort("EAST_XBARI")->getLat()));
+ 						}
+ 						insF.east_reg_bypass = "0";
+ 					}
+@@ -4789,7 +4802,8 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 							westi_node == pe->getInternalPort("WEST_XBARI")->getNode() && westi->getLat() == pe->getInternalPort("WEST_XBARI")->getLat()){
+ 						if(pe->getSingleRegPort("WR_RI")->getNode()){
+ 							//LOG(ROUTE) << "pe=" << pe->getName() << ",node=" << pe->getSingleRegPort("WR_RI")->getNode()->idx << ",portnode=" << westi_node->idx << "\n";
+-							assert(pe->getSingleRegPort("WR_RI")->getNode() != pe->getInternalPort("WEST_XBARI")->getNode());
++							assert(!(pe->getSingleRegPort("WR_RI")->getNode() == pe->getInternalPort("WEST_XBARI")->getNode() &&
++									pe->getSingleRegPort("WR_RI")->getLat() == pe->getInternalPort("WEST_XBARI")->getLat()));
+ 						}
+ 						insF.west_reg_bypass = "0";
+ 					}
+@@ -4801,7 +4815,8 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 							southi_node == pe->getInternalPort("SOUTH_XBARI")->getNode() && southi->getLat() == pe->getInternalPort("SOUTH_XBARI")->getLat()){
+ 						if(pe->getSingleRegPort("SR_RI")->getNode()){
+ 							//LOG(ROUTE) << "pe=" << pe->getName() << ",node=" << pe->getSingleRegPort("SR_RI")->getNode()->idx << ",portnode=" << southi_node->idx << "\n";
+-							assert(pe->getSingleRegPort("SR_RI")->getNode() != pe->getInternalPort("SOUTH_XBARI")->getNode());
++							assert(!(pe->getSingleRegPort("SR_RI")->getNode() == pe->getInternalPort("SOUTH_XBARI")->getNode() &&
++									pe->getSingleRegPort("SR_RI")->getLat() == pe->getInternalPort("SOUTH_XBARI")->getLat()));
+ 						}
+ 						insF.south_reg_bypass = "0";
+ 					}
+@@ -4881,10 +4896,17 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 			tempIns.constant = std::bitset<27>(nop_count).to_string();;
+ 		}
+ 	}
++	// Start loop execution at MRRG phase t_op=0 (PC=2 when II>1, PC=1 when II==1)
++	// because InsFArr[t+1] executes mappedOP of prev_t=(t-1) mod II. Starting at
++	// PC=1 runs t_op=II-1 first, firing root nodes at lat=II-1 (e.g. LOADB loopstart)
++	// ahead of earlier roots (e.g. OLOAD at lat<II-1) on cold start.
++	int ii = cgra->get_t_max();
++	int start_pc = (ii > 1) ? 2 : 1;
++	int prev_pc = (start_pc == 1) ? ii : (start_pc - 1);
+ 	InsFormat jumpl;
+ 	jumpl.negated_predicate = "0";
+ 	jumpl.constant_valid = "1";
+-	jumpl.constant = "000000000000" + std::bitset<5>(1).to_string() + std::bitset<5>(cgra->get_t_max()).to_string() + std::bitset<5>(1).to_string();
++	jumpl.constant = "000000000000" + std::bitset<5>(start_pc).to_string() + std::bitset<5>(ii).to_string() + std::bitset<5>(1).to_string();
+ 	assert(jumpl.constant.size() == 27);
+ 	jumpl.opcode = "11110";
+ 	jumpl.north_reg_we = "0";
+@@ -4915,13 +4937,13 @@ void CGRAXMLCompile::PathFinderMapper::printHyCUBEBinary(CGRA* cgra) {
+ 		x = pe->X;
+ 		y = pe->Y;
+ 		
+-		jumpl.alu_p = InsFArr[getIndexOfBin(cgra->get_t_max(), y, x)].alu_p;
+-		jumpl.alu_i1 = InsFArr[getIndexOfBin(cgra->get_t_max(), y, x)].alu_i1;
+-		jumpl.alu_i2 = InsFArr[getIndexOfBin(cgra->get_t_max(), y, x)].alu_i2;
+-		jumpl.northo = InsFArr[getIndexOfBin(cgra->get_t_max(), y, x)].northo;
+-		jumpl.easto = InsFArr[getIndexOfBin(cgra->get_t_max(), y, x)].easto;
+-		jumpl.westo = InsFArr[getIndexOfBin(cgra->get_t_max(), y, x)].westo;
+-		jumpl.southo = InsFArr[getIndexOfBin(cgra->get_t_max(), y, x)].southo;
++		jumpl.alu_p = InsFArr[getIndexOfBin(prev_pc, y, x)].alu_p;
++		jumpl.alu_i1 = InsFArr[getIndexOfBin(prev_pc, y, x)].alu_i1;
++		jumpl.alu_i2 = InsFArr[getIndexOfBin(prev_pc, y, x)].alu_i2;
++		jumpl.northo = InsFArr[getIndexOfBin(prev_pc, y, x)].northo;
++		jumpl.easto = InsFArr[getIndexOfBin(prev_pc, y, x)].easto;
++		jumpl.westo = InsFArr[getIndexOfBin(prev_pc, y, x)].westo;
++		jumpl.southo = InsFArr[getIndexOfBin(prev_pc, y, x)].southo;
+ 		///cout << "THILINI::" << jumpl.alu_p << jumpl.alu_i1 << jumpl.alu_i2 << "\n";
+ 		InsFArr[getIndexOfBin(0, y, x)] = jumpl;
+ 		// InsFArr[0][y][x] = jumpl;
